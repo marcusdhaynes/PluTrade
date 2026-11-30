@@ -731,6 +731,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
       }
 
       if (e.key === 'Escape') {
+        setDrawingContextMenu(null);
         setInProgressPoints([]);
         setActiveTool('cursor');
         setSelectedDrawingId(null);
@@ -1866,7 +1867,10 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
       {/* Drawing Context Menu (Right Click on Dependency) */}
       {drawingContextMenu && !areDrawingsLocked && (
         <div
-          style={{ left: `${drawingContextMenu.x}px`, top: `${drawingContextMenu.y}px` }}
+          style={{
+            left: `${Math.max(4, Math.min(drawingContextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1024) - 268))}px`,
+            top: `${Math.max(4, Math.min(drawingContextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 768) - 316))}px`,
+          }}
           className="fixed z-50 bg-[#1e222d] border border-[#2a2e39] rounded-xl shadow-2xl py-1 text-xs text-[#d1d4dc] min-w-[240px] select-none animate-in fade-in zoom-in-95 duration-100"
           onClick={(e) => e.stopPropagation()}
         >
