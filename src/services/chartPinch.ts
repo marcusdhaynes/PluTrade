@@ -20,3 +20,13 @@ export function scaleAboutAnchor(range:{from:number;to:number},anchor:number,fac
   const safe=pinchFactor(1,factor);
   return {from:anchor+(range.from-anchor)/safe,to:anchor+(range.to-anchor)/safe};
 }
+
+/** True 45-degree divider from the inner axis intersection. */
+export function chartZoomAxis(x:number,y:number,plotWidth:number,plotHeight:number):'horizontal'|'vertical'{
+  if(x>=plotWidth)return 'vertical';
+  if(y>=plotHeight)return 'horizontal';
+  return plotWidth-x>=plotHeight-y?'horizontal':'vertical';
+}
+export function wheelZoomFactor(delta:number,mode:number):number{
+  return Math.exp(-Math.max(-240,Math.min(240,delta*(mode===1?16:mode===2?320:1)))*0.003);
+}

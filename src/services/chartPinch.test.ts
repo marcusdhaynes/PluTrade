@@ -1,5 +1,5 @@
 import {strict as assert} from 'node:assert';
-import {pinchGeometry,pinchFactor,scaleAboutAnchor} from './chartPinch';
+import {pinchGeometry,pinchFactor,scaleAboutAnchor,chartZoomAxis,wheelZoomFactor} from './chartPinch';
 assert.equal(pinchGeometry({x:0,y:0},{x:100,y:5}).axis,'horizontal');
 assert.equal(pinchGeometry({x:0,y:0},{x:5,y:100}).axis,'vertical');
 assert.equal(pinchGeometry({x:0,y:0},{x:70,y:70}).axis,'both');
@@ -8,3 +8,13 @@ assert.equal(pinchFactor(100,0),.2);
 assert.deepEqual(scaleAboutAnchor({from:0,to:100},50,2),{from:25,to:75});
 assert.deepEqual(scaleAboutAnchor({from:10,to:30},20,.5),{from:0,to:40});
 console.log('Directional chart pinch geometry: pass');
+
+assert.equal(chartZoomAxis(100,200,600,400),'horizontal');
+assert.equal(chartZoomAxis(550,100,600,400),'vertical');
+assert.equal(chartZoomAxis(400,200,600,400),'horizontal');
+assert.equal(chartZoomAxis(601,399,600,400),'vertical');
+assert.equal(chartZoomAxis(599,401,600,400),'horizontal');
+assert.equal(chartZoomAxis(100,20,300,600),'vertical');
+assert(wheelZoomFactor(-100,0)>1);
+assert(wheelZoomFactor(100,0)<1);
+assert.equal(wheelZoomFactor(0,0),1);

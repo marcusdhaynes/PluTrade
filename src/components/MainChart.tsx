@@ -46,7 +46,7 @@ import {marketIdentity} from '../services/marketIdentity';
 import {calculateUtcSessionVwap} from '../services/sessionVWAP';
 import {chartEmptyExplanation,type ChartLoadState} from '../services/chartRecovery';
 import {chartPositionExitLevels,type ChartExitLevel} from '../services/chartPositionLevels';
-import {pinchGeometry,pinchFactor,scaleAboutAnchor,type PinchAxis} from '../services/chartPinch';
+import {pinchGeometry,pinchFactor,scaleAboutAnchor,chartZoomAxis,wheelZoomFactor,type PinchAxis} from '../services/chartPinch';
 import {
   Eye,
   Settings,
@@ -325,12 +325,13 @@ export const MainChart = React.memo(
             labelBackgroundColor: '#2a2e39',
           },
         },
-        handleScale:{pinch:false,mouseWheel:true,axisPressedMouseMove:true,axisDoubleClickReset:true},
+        handleScroll:{mouseWheel:false},
+        handleScale:{pinch:false,mouseWheel:false,axisPressedMouseMove:true,axisDoubleClickReset:true},
         rightPriceScale: {
-          visible:!compactAxes,
+          visible:false,
           borderVisible:true,
           ticksVisible:true,
-          minimumWidth:compactAxes?0:24,
+          minimumWidth:0,
           borderColor: '#363a45',
           mode: isLogScale
             ? PriceScaleMode.Logarithmic
@@ -358,7 +359,7 @@ export const MainChart = React.memo(
         const small=mobileQuery.matches;
         setCompactMobileAxes(small);
         chart.applyOptions({
-          rightPriceScale:{visible:!small,minimumWidth:small?0:24},
+          rightPriceScale:{visible:false,minimumWidth:0},
           timeScale:{minimumHeight:small?compactSize:24},
           layout:{fontSize:small?8:10},
         });
@@ -373,14 +374,14 @@ export const MainChart = React.memo(
           chart.applyOptions({ width, height });
           requestAnimationFrame(()=>{
             if(chartApiRef.current===chart)
-              setPriceAxisWidth(Math.max(compactAxes?28:24,chart.priceScale('right').width()));
+              setPriceAxisWidth(Math.max(24,chart.timeScale().height()));
           });
         }
       });
       resizeObserver.observe(chartContainerRef.current);
       requestAnimationFrame(()=>{
         if(chartApiRef.current===chart)
-          setPriceAxisWidth(Math.max(compactAxes?28:24,chart.priceScale('right').width()));
+          setPriceAxisWidth(Math.max(24,chart.timeScale().height()));
       });
 
       // Subscribe to Crosshair hover
@@ -433,12 +434,11 @@ export const MainChart = React.memo(
       };
     }, []);
 
-    // The native axis can grow after fresh candle values/indicators load.
-    // Recenter the quote label against its actual rendered width.
+    // Match the price rail to the measured native time-axis height.
     useEffect(()=>{
       const frame=requestAnimationFrame(()=>{
-        const scale=chartApiRef.current?.priceScale('right');
-        if(scale)setPriceAxisWidth(Math.max(compactMobileAxes?MOBILE_ORDER_RAIL_PX:24,scale.width()));
+        const scale=chartApiRef.current?.timeScale();
+        if(scale)setPriceAxisWidth(Math.max(24,scale.height()));
       });
       return ()=>cancelAnimationFrame(frame);
     },[candles,asset.digits,asset.symbol,chartType,indicatorsKey,compactMobileAxes]);
@@ -447,16 +447,17 @@ export const MainChart = React.memo(
       const series=mainSeriesRef.current;
       const element=chartContainerRef.current;
       if(!series||!element)return;
-      const height=element.clientHeight-MOBILE_ORDER_RAIL_PX;
-      if(height<70)return;
-      const yTop=30,yBottom=height-12;
+      const chart=chartApiRef.current;
+      const height=chart?.panes()[0]?.getHeight()??(element.clientHeight-priceAxisWidth);
+      if(height<30){setMobileAxisTicks([]);return;}
+      const yTop=Math.min(32,height/4),yBottom=height-10;
       const topPrice=series.coordinateToPrice(yTop);
       const bottomPrice=series.coordinateToPrice(yBottom);
       if(topPrice===null||bottomPrice===null||
-        !Number.isFinite(topPrice)||!Number.isFinite(bottomPrice))return;
+        !Number.isFinite(topPrice)||!Number.isFinite(bottomPrice)){setMobileAxisTicks([]);return;}
       const range=Math.abs(topPrice-bottomPrice);
-      if(range<=0)return;
-      const targetSteps=Math.max(2,Math.floor((yBottom-yTop)/52));
+      if(range<=0){setMobileAxisTicks([]);return;}
+      const targetSteps=Math.max(2,Math.floor((yBottom-yTop)/62));
       const stepIdeal=range/targetSteps;
       const base=Math.pow(10,Math.floor(Math.log10(stepIdeal)));
       const multiple=[1,2,5,10].find(n=>n*base>=stepIdeal)||10;
@@ -470,17 +471,17 @@ export const MainChart = React.memo(
         const y=series.priceToCoordinate(value);
         if(y!==null&&y>=yTop&&y<=yBottom&&
           (next.length===0||Math.abs(y-next[next.length-1].y)>14))
-          next.push({y,value,label:compactMobilePrice(value)});
+          next.push({y,value,label:value.toFixed(Math.min(20,Math.max(asset.digits??2,Math.max(0,-Math.floor(Math.log10(step))))))});
       }
+      if(!next.length){const value=(topPrice+bottomPrice)/2;const y=series.priceToCoordinate(value);if(y!==null)next.push({y,value,label:value.toFixed(Math.min(20,Math.max(0,asset.digits??2)))});}
       next.sort((a,b)=>a.y-b.y);
       setMobileAxisTicks(previous=>{
         if(previous.length===next.length&&previous.every((old,i)=>
           old.label===next[i].label&&Math.abs(old.y-next[i].y)<0.3))return previous;
         return next;
       });
-    },[]);
+    },[asset.digits,priceAxisWidth]);
     useEffect(()=>{
-      if(!compactMobileAxes){setMobileAxisTicks([]);return;}
       const chart=chartApiRef.current;
       const node=chartContainerRef.current;
       if(!chart||!node)return;
@@ -491,6 +492,8 @@ export const MainChart = React.memo(
       };
       chart.timeScale().subscribeVisibleLogicalRangeChange(refresh);
       window.addEventListener('plutrade-chart-price-zoom',refresh);
+      node.addEventListener('pointermove',refresh);
+      node.addEventListener('pointerup',refresh);
       const observer=new ResizeObserver(refresh);
       observer.observe(node);
       refresh();
@@ -499,13 +502,51 @@ export const MainChart = React.memo(
         observer.disconnect();
         chart.timeScale().unsubscribeVisibleLogicalRangeChange(refresh);
         window.removeEventListener('plutrade-chart-price-zoom',refresh);
+        node.removeEventListener('pointermove',refresh);
+        node.removeEventListener('pointerup',refresh);
       };
     },[compactMobileAxes,updateMobileAxisTicks]);
     useEffect(()=>{
-      if(!compactMobileAxes)return;
       const frame=requestAnimationFrame(updateMobileAxisTicks);
       return ()=>cancelAnimationFrame(frame);
     },[compactMobileAxes,candles,asset.symbol,asset.digits,chartType,indicatorsKey,updateMobileAxisTicks]);
+
+    // Route wheel gestures to one axis and prevent autoscale coupling.
+    useEffect(()=>{
+      const element=chartGestureRef.current;
+      if(!element)return;
+      const wheel=(event:WheelEvent)=>{
+        const chart=chartApiRef.current,series=mainSeriesRef.current;
+        if(!chart||!series||!event.deltaY)return;
+        if((event.target as Element)?.closest?.('button,input,select,textarea,[role="menu"],[role="dialog"]'))return;
+        const rect=element.getBoundingClientRect(),time=chart.timeScale(),price=chart.priceScale('right');
+        const x=event.clientX-rect.left,y=event.clientY-rect.top;
+        const width=time.width(),height=element.clientHeight-time.height();
+        if(width<=0||height<=0)return;
+        event.preventDefault();event.stopPropagation();
+        const axis=chartZoomAxis(x,y,width,height),factor=wheelZoomFactor(event.deltaY,event.deltaMode);
+        const visiblePrice=price.getVisibleRange();
+        if(axis==='horizontal'){
+          const logical=time.getVisibleLogicalRange(),anchor=time.coordinateToLogical(Math.max(0,Math.min(width-1,x)));
+          if(!logical||anchor===null)return;
+          const next=scaleAboutAnchor({from:Number(logical.from),to:Number(logical.to)},Number(anchor),factor);
+          if(next.to-next.from<2||next.to-next.from>100000)return;
+          if(visiblePrice&&visiblePrice.to>visiblePrice.from){price.setAutoScale(false);price.setVisibleRange(visiblePrice);}
+          time.setVisibleLogicalRange({from:next.from as any,to:next.to as any});
+        }else{
+          if(!visiblePrice||visiblePrice.to<=visiblePrice.from)return;
+          const paneHeight=chart.panes()[0]?.getHeight()||height;
+          const fraction=Math.max(0,Math.min(1,y/paneHeight));
+          const anchor=visiblePrice.to-fraction*(visiblePrice.to-visiblePrice.from);
+          const next=scaleAboutAnchor(visiblePrice,anchor,factor);
+          if(!Number.isFinite(next.from)||!Number.isFinite(next.to)||next.to-next.from<=1e-12)return;
+          price.setAutoScale(false);price.setVisibleRange(next);
+        }
+        window.dispatchEvent(new CustomEvent('plutrade-chart-price-zoom',{detail:{chart}}));
+      };
+      element.addEventListener('wheel',wheel,{passive:false,capture:true});
+      return()=>element.removeEventListener('wheel',wheel,true);
+    },[]);
 
     // Native browser/page pinch and the library's horizontal-only pinch are
     // disabled for this chart surface. Apply directional pinch to the chart's
@@ -536,11 +577,12 @@ export const MainChart = React.memo(
         const logicalAnchor=chart.timeScale().coordinateToLogical(geometry.midX);
         const priceAnchor=series.coordinateToPrice(geometry.midY);
         if(logicalAnchor===null||priceAnchor===null)return;
-        gesture={distance:geometry.distance,axis:geometry.axis,
+        const axis=chartZoomAxis(geometry.midX,geometry.midY,chart.timeScale().width(),element.clientHeight-chart.timeScale().height());
+        gesture={distance:geometry.distance,axis,
           logical:{from:Number(logical.from),to:Number(logical.to)},
           price:{from:price.from,to:price.to},
           logicalAnchor:Number(logicalAnchor),priceAnchor:Number(priceAnchor)};
-        setPinchAxis(geometry.axis);
+        setPinchAxis(axis);
       };
       const move=(event:TouchEvent)=>{
         const fingers=pair(event);
@@ -550,12 +592,13 @@ export const MainChart = React.memo(
         const chart=chartApiRef.current;
         if(!chart)return;
         const factor=pinchFactor(gesture.distance,pinchGeometry(...fingers).distance);
-        if(gesture.axis!=='vertical'){
+        if(gesture.axis==='horizontal'){
+          const scale=chart.priceScale('right');scale.setAutoScale(false);scale.setVisibleRange(gesture.price);
           const range=scaleAboutAnchor(gesture.logical,gesture.logicalAnchor,factor);
           if(range.to>range.from+2)chart.timeScale().setVisibleLogicalRange({
             from:range.from as any,to:range.to as any});
         }
-        if(gesture.axis!=='horizontal'){
+        if(gesture.axis==='vertical'){
           const priceScale=chart.priceScale('right');
           const range=scaleAboutAnchor(gesture.price,gesture.priceAnchor,factor);
           if(Number.isFinite(range.from)&&Number.isFinite(range.to)&&range.to>range.from+1e-12){
@@ -726,8 +769,10 @@ export const MainChart = React.memo(
 
       // A historical correction or indicator refresh must not unexpectedly
       // reset the user's zoom/pan window on the same market and timeframe.
-      const priorViewport=bundle&&bundle.marketKey===marketKey&&bundle.timeframe===timeframe
-        ? chart.timeScale().getVisibleRange() : null;
+      const sameMarket=bundle&&bundle.marketKey===marketKey&&bundle.timeframe===timeframe;
+      const priorViewport=sameMarket?chart.timeScale().getVisibleLogicalRange():null;
+      const priorPriceScale=chart.priceScale('right');
+      const priorPrice=sameMarket&&!priorPriceScale.options().autoScale?priorPriceScale.getVisibleRange():null;
 
       // FULL REBUILD PATH: Only executed on symbol/timeframe/type/indicator change or initial load
       // Clean up previous series reliably
@@ -1168,9 +1213,10 @@ export const MainChart = React.memo(
       if (!bundle || bundle.marketKey !== marketKey || bundle.timeframe !== timeframe || (bundle.candleCount < 10 && candles.length > 10)) {
         chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, candles.length - 180), to: candles.length + 4 });
       } else if (priorViewport) {
-        try { chart.timeScale().setVisibleRange(priorViewport); }
+        try { chart.timeScale().setVisibleLogicalRange(priorViewport); }
         catch { /* Market history changed; retain the chart's safe fitted range. */ }
       }
+      if(priorPrice&&priorPrice.to>priorPrice.from){const scale=chart.priceScale('right');scale.setAutoScale(false);scale.setVisibleRange(priorPrice);}
       mainSeries.applyOptions({visible:priceVisible});
       seriesBundleRef.current = {
         marketKey,
@@ -1352,11 +1398,13 @@ export const MainChart = React.memo(
 
         {/* Price ticks remain at right; candle times remain along chart bottom. */}
         <div ref={chartContainerRef} id="plutrade-native-chart-canvas"
-          className="w-full h-full" aria-label="Trading chart with time axis at bottom and price axis at right" />
-        {compactMobileAxes&&<>
+          className="w-full h-full" style={{width:`calc(100% - ${priceAxisWidth}px)`}} aria-label="Trading chart with time axis at bottom and price axis at right" />
+        {<>
           <div id="plutrade-mobile-price-axis" aria-label="Price axis; drag to zoom, double tap to reset"
             title="Drag to zoom price scale · double-tap to reset"
-            className="z-[50] touch-none select-none"
+            className="absolute right-0 top-0 z-[50] touch-none select-none box-border border-l border-[#363a45] bg-[#131722]"
+            style={{width:priceAxisWidth,height:`calc(100% - ${priceAxisWidth}px)`}}
+            data-testid="chart-price-axis"
             onPointerDown={event=>{
               if(event.button!==0)return;
               const scale=chartApiRef.current?.priceScale('right');
@@ -1390,15 +1438,16 @@ export const MainChart = React.memo(
               window.dispatchEvent(new CustomEvent('plutrade-chart-price-zoom',{detail:{chart:chartApiRef.current}}));}}>
             {mobileAxisTicks.map((tick,i)=><span key={i}
               title={tick.value.toFixed(asset.digits??2)}
-              className="absolute right-0 block w-full truncate px-[1px] text-center font-mono leading-[10px] text-[#b4bdd0] pointer-events-none"
-              style={{top:tick.y-5,fontSize:7}}>{tick.label}</span>)}
+              className="absolute left-1/2 block whitespace-nowrap text-center font-mono leading-[10px] text-[#d4dcea] pointer-events-none"
+              data-price={tick.value}
+              style={{top:tick.y, fontSize:9, transform:tick.label.length*5.4>priceAxisWidth-3?'translate(-50%,-50%) rotate(-90deg)':'translate(-50%,-50%)'}}>{tick.label}</span>)}
             {mobileAxisHover&&<span role="status"
               className="absolute right-full z-[70] whitespace-nowrap rounded-l border border-[#546581] bg-[#192538] px-1.5 py-0.5 font-mono text-[10px] text-white pointer-events-none"
               style={{top:Math.max(18,Math.min((chartContainerRef.current?.clientHeight||200)-35,mobileAxisHover.y))-9}}>
               {mobileAxisHover.price.toFixed(asset.digits??2)}
             </span>}
           </div>
-          <div id="plutrade-mobile-price-axis-corner" aria-hidden="true"/>
+          <div id="plutrade-mobile-price-axis-corner" aria-hidden="true" className="absolute bottom-0 right-0 pointer-events-none box-border border-t border-l border-[#363a45] bg-[#131722]" style={{width:priceAxisWidth,height:priceAxisWidth}}/>
         </>}
         {pinchAxis&&<span aria-live="off" className="absolute bottom-7 left-2 z-20 rounded bg-[#202c40]/90 px-1.5 py-0.5 text-[9px] text-[#b8cee8] pointer-events-none">
           {pinchAxis==='horizontal'?'Time zoom':pinchAxis==='vertical'?'Price zoom':'Time + price zoom'}
@@ -1442,7 +1491,7 @@ export const MainChart = React.memo(
         {<ChartTradeOverlay
           position={openPosition} positionY={positionY} levels={exitLinePositions}
           height={chartContainerRef.current?.clientHeight||240}
-          axisWidth={compactMobileAxes?MOBILE_ORDER_RAIL_PX:priceAxisWidth}
+          axisWidth={priceAxisWidth}
           digits={asset.digits} currency={asset.currency}
           coordinateToPrice={y=>mainSeriesRef.current?.coordinateToPrice(y)??null}
           onEdit={onChartExitEdit} onAdvanced={onEditPositionStop} onClose={onClosePosition}
@@ -1457,9 +1506,9 @@ export const MainChart = React.memo(
             role="status" aria-label={`Current price ${asset.price.toFixed(asset.digits)}`}
             className="absolute z-10 pointer-events-none -translate-y-1/2 max-w-[calc(100%-36px)] truncate whitespace-nowrap rounded-[2px] bg-[#2962ff] px-1 py-[1px] font-mono text-[9px] font-bold leading-[12px] text-white shadow-sm"
             style={{
-              right: compactMobileAxes ? MOBILE_ORDER_RAIL_PX + 2 : 2,
+              right: priceAxisWidth + 2,
               top: Math.max(9,Math.min(currentPriceY,
-                Math.max(9,(chartContainerRef.current?.clientHeight||240)-(compactMobileAxes?MOBILE_ORDER_RAIL_PX:24)-9))),
+                Math.max(9,(chartContainerRef.current?.clientHeight||240)-priceAxisWidth-9))),
             }}>
             {asset.price.toFixed(asset.digits)}
           </div>

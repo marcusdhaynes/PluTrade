@@ -662,12 +662,14 @@ export const MultiChartWorkspace = forwardRef<MainChartRef, MultiChartWorkspaceP
             // Embedded chart controls must not re-select the old pane market after their own action.
             const target=event.target as HTMLElement;
             if(target.closest('button,input,textarea,select,[role="menu"],[role="dialog"],#chart-data-recovery,#chart-top-legend-header'))return;
+            // Do not reselect/reload the already-active market on drawing completion.
+            if(template.count===1||isActive)return;
             setActiveWindowIndex(winIndex);
             if(!win.source)onUpdateWindowStates(windowStates.map((v,i)=>i===winIndex?
               {...v,source:winAsset.source||winAsset.exchange,marketType:winAsset.marketType,
                 chainId:winAsset.chainId,pairAddress:winAsset.pairAddress}:v));
-            if (!syncSettings.symbol) setActiveAsset(winAsset);
-            if (!syncSettings.interval) setActiveTimeframe(winTimeframe);
+            if (!syncSettings.symbol&&marketIdentity(winAsset)!==marketIdentity(activeAsset)) setActiveAsset(winAsset);
+            if (!syncSettings.interval&&winTimeframe!==activeTimeframe) setActiveTimeframe(winTimeframe);
           }}
           className={`relative h-full w-full flex flex-col overflow-hidden bg-[#131722] transition-shadow ${
             template.count > 1 && isActive
