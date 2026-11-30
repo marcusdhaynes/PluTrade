@@ -91,6 +91,19 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
   } | null>(null);
 
   useEffect(()=>{setInProgressPoints([]);setActiveSnap(null);},[activeTool]);
+  // Cancel a pending long-press on any window-level move/up (e.g. chart pan
+  // starting on a drawing), not just moves the overlay itself receives.
+  useEffect(()=>{
+    const mv=(e:PointerEvent)=>{const lp=longPressRef.current;
+      if(lp&&Math.hypot(e.clientX-lp.clientX,e.clientY-lp.clientY)>6)cancelLongPress();};
+    const up=()=>cancelLongPress();
+    window.addEventListener('pointermove',mv);
+    window.addEventListener('pointerup',up);
+    window.addEventListener('pointercancel',up);
+    return ()=>{window.removeEventListener('pointermove',mv);
+      window.removeEventListener('pointerup',up);
+      window.removeEventListener('pointercancel',up);};
+  },[cancelLongPress]);
   useEffect(()=>{setStyleEditorOpen(false);},[selectedDrawingId]);
   useEffect(()=>{if(areDrawingsLocked){setSelectedDrawingId(null);setDrawingContextMenu(null);setHoveredBendInfo(null);bendDragRef.current=null;setIsBending(false);}},[areDrawingsLocked]);
 
