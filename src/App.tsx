@@ -69,6 +69,7 @@ import {ruleCanActivate,ruleMatchesMarket} from './services/conditionalSafety';
 import {routeConditionalRuleToPaperAccounts} from './services/conditionalAccountRouting';
 import {quantityForConditional} from './services/conditionalExecution';
 import {ruleConditionsMet,ruleEligibleOnTick} from './services/conditionalEvaluation';
+import {buildDrawingPresetOrder} from './services/drawingPreset';
 import {closedMinuteRun,appendClosedMinute,completedIndicatorSignal,type IndicatorSignal} from './services/indicatorSignals';
 import {marketIdentity,alertMarketIdentity,matchesExactMarket} from './services/marketIdentity';
 import {attachDynamicTrailing,disableDynamicTrailing,applyDynamicTrailingFromBars,
@@ -1795,6 +1796,15 @@ export default function App() {
     }
   },[paperTradingBlocked,paperAccounts]);
 
+  const handleCreatePresetOrder=useCallback((drawing:Drawing,action:'enter_long'|'enter_short')=>{
+    const order=buildDrawingPresetOrder(drawing,action,{
+      symbol:activeAsset.symbol,exchange:activeAsset.source||activeAsset.exchange,
+      marketType:activeAsset.marketType,chainId:activeAsset.chainId,
+      pairAddress:activeAsset.pairAddress},paperAccounts.activeId);
+    if(!order){setPaperError('Conditional orders are not supported for this drawing type.');return;}
+    handleSaveConditionalOrder(order);
+  },[activeAsset,paperAccounts.activeId,handleSaveConditionalOrder]);
+
   const handleToggleConditionalOrderStatus = useCallback((id: string) => {
     setConditionalOrders((prev) =>
       prev.map((o) => {
@@ -2089,6 +2099,7 @@ export default function App() {
             splitSizes={splitSizes}
             onUpdateSplitSizes={handleUpdateSplitSizes}
             onOpenConditionalOrder={handleOpenCreateConditionalOrder}
+            onCreatePresetOrder={handleCreatePresetOrder}
           />
           </div>
 
