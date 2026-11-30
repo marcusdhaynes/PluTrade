@@ -37,6 +37,7 @@ interface Props {
   onEditTargets:(id:string,levels:Array<{price:number;sharePercent:number}>)=>string|null|void;
   onAdvancedConditional:()=>void;
   editRequest?:{id:string;kind:ExitKind;seq:number}|null;
+  children?:React.ReactNode;
 }
 const methods:{mode:PaperExitMode;label:string}[]=[
   {mode:'price',label:'Exact Price'},{mode:'ticks',label:'Price Ticks'},
@@ -51,7 +52,7 @@ export const MobileTradingControls:React.FC<Props>=({
   asset,position,accountEquity,availableEquity,accountBalance,activeAccountName,activeAccountId,
   availableAccounts=[],onSelectAccount,onManageAccounts,onEditAccount,accountCurrency='USD',
   accountUnrealizedPnl=0,quickSize,onQuickSize,preparedExits,onPrepareExit,onClearPreparedExit,preparedTrail,onPrepareTrail,
-  onEnter,onOpenOrder,orderSetupSaved=false,orderWindowOpen=false,onResetOrderSetup,onResetPositionExit,onOpenPaperWorkspace,onExit,onEditStops,onEditTargets,onAdvancedConditional,editRequest,
+  onEnter,onOpenOrder,orderSetupSaved=false,orderWindowOpen=false,onResetOrderSetup,onResetPositionExit,onOpenPaperWorkspace,onExit,onEditStops,onEditTargets,onAdvancedConditional,editRequest,children,
 })=>{
   const [panel,setPanel]=useExclusiveWindow<'equity'|ExitKind|null>(null);
   const [advanced,setAdvanced]=useState(false);
@@ -256,6 +257,7 @@ export const MobileTradingControls:React.FC<Props>=({
   },[panel,accountMenuOpen,pnlMenu]);
   return <div ref={orderControlsRef} id="plutrade-mobile-trade-controls"
     className="relative md:hidden shrink-0 w-full h-[24px] border-t border-[#3f4d62] bg-[#151d2b] px-1 py-px z-40">
+    {children}
     {panel&&<div ref={quickPanelRef} role="dialog" id="compact-quick-window" aria-label={panel==='equity'?'Equity allocation':panel==='sl'?'Stop loss options':'Take profit options'}
       className="absolute bottom-full left-0 right-0 z-50 max-h-[min(67dvh,440px)] overflow-y-auto rounded-t-xl border border-[#48556a] bg-[#182233] p-3 shadow-[0_-10px_45px_#000a] text-xs">
       <div className="flex items-center justify-between mb-3">

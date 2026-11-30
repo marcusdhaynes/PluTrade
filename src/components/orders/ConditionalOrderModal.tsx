@@ -1,5 +1,6 @@
 import {DEFAULT_DYNAMIC_TRAIL,validDynamicTrail,type DynamicTrailingSettings} from '../../services/dynamicTrailing';
 import {ruleCanActivate} from '../../services/conditionalSafety';
+import {isDrawingExecutable,drawingLines,defaultDrawingLine} from '../../services/drawingConditions';
 import React, { useState, useEffect } from 'react';
 import {
   ConditionalOrder,
@@ -41,7 +42,7 @@ interface ConditionalOrderModalProps {
   activeAccountId:string;
   initialDependency?: DependencyContext | null;
   orderToEdit?: ConditionalOrder | null;
-  onSaveOrder: (order: ConditionalOrder) => void;
+  onSaveOrder: (order: ConditionalOrder) => string|null|void;
   onTestTrigger?: (order: ConditionalOrder) => void;
 }
 
@@ -80,6 +81,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
   const [reducePercent, setReducePercent] = useState<number>(50);
   const [increasePercent, setIncreasePercent] = useState<number>(50);
   const [notes, setNotes] = useState('');
+  const executableDrawings=drawings.filter(isDrawingExecutable);
 
   // Pre-fill or initialize whenever modal opens or dependency changes
   useEffect(() => {
@@ -213,7 +215,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
           updated.dependencyId=undefined;
           updated.secondaryValue=undefined;
           if (updates.dependencyType === 'drawing') {
-            const firstDrawing = drawings[0];
+            const firstDrawing = executableDrawings[0];
             if (firstDrawing) {
               const p = firstDrawing.points[0]?.price || activeAsset.price;
               updated.dependencyId = firstDrawing.id;
@@ -322,7 +324,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
       return;
     }
     const invalidDrawing=order.conditions.some(c=>c.dependencyType==='drawing'&&
-      (!drawings.some(d=>d.id===c.dependencyId)||
+      (!executableDrawings.some(d=>d.id===c.dependencyId)||
         (['enters_zone','exits_zone','inside_zone','outside_zone'].includes(c.operator)&&
           drawings.find(d=>d.id===c.dependencyId)?.type!=='rectangle')));
     if(invalidDrawing){
@@ -336,7 +338,8 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
       setValidationError('Check ATR period, lookback, multiplier and timeframe.');return;
     }
     setValidationError('');
-    onSaveOrder(order);
+    const error=onSaveOrder(order);
+    if(error){setValidationError(error);return;}
     onClose();
   };
 
@@ -396,13 +399,14 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[1800] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+    <div className="absolute bottom-full left-0 right-0 z-[90] pointer-events-none" data-testid="drawing-program-anchor">
       <div
         id="conditional-order-builder-modal"
-        className="w-full max-w-2xl bg-[#131722] border border-[#2a2e39] rounded-xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden text-[#d1d4dc] font-sans"
+        role="dialog" aria-label="Drawing and conditional order program"
+        className="w-full bg-[#182233] border border-[#48556a] rounded-t-xl shadow-[0_-10px_45px_#000a] flex flex-col max-h-[min(67dvh,440px)] overflow-hidden text-[#d1d4dc] font-sans pointer-events-auto"
       >
         {/* Modal Header */}
-        <div className="px-5 py-3.5 bg-[#1e222d] border-b border-[#2a2e39] flex items-center justify-between">
+        <div className="program-header px-2 py-1 border-b border-[#39495f] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-[#2962ff]/20 border border-[#2962ff]/40 flex items-center justify-center text-[#2962ff]">
               <Zap className="w-4 h-4" />
@@ -410,7 +414,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-sm text-white">
-                  {orderToEdit ? 'Edit Conditional Order' : 'Create Conditional Order'}
+                  {orderToEdit ? 'Edit Rule' : initialDependency?.type==='drawing'?'Drawing Program':'Conditional Rule'}
                 </h3>
                 <span className="px-1.5 py-0.5 rounded bg-[#2962ff] text-white text-[10px] font-bold">
                   {activeAsset.symbol}
@@ -419,14 +423,12 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                   {activeAsset.source||activeAsset.exchange} • ${activeAsset.price.toFixed(activeAsset.digits)}
                 </span>
               </div>
-              <p className="text-[11px] text-[#787b86]">
-                Automate entries, exits, TP, and trailing stops dependent on drawings, alerts & indicators
-              </p>
+
             </div>
           </div>
 
           <button
-            onClick={onClose}
+            type="button" aria-label="Close drawing program" onClick={onClose}
             className="p-1 rounded-md text-[#787b86] hover:text-white hover:bg-[#2a2e39] transition"
           >
             <X className="w-4 h-4" />
@@ -434,9 +436,9 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+        <div className="program-body flex-1 overflow-y-auto overscroll-contain p-2 text-[11px]">
           {/* Order Title */}
-          <div>
+          <div className="program-name">
             <label className="block text-[11px] font-semibold text-[#787b86] uppercase tracking-wider mb-1">
               Order Rule Name
             </label>
@@ -450,11 +452,11 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
           </div>
 
           {/* Condition Logic Selector (IF, IF (AND), IF (OR), WHENEVER) */}
-          <div>
+          <div className="program-logic">
             <label className="block text-[11px] font-semibold text-[#787b86] uppercase tracking-wider mb-1.5">
               Condition Logic Operator
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="grid grid-cols-5 gap-1">
               {[
                 { type: 'IF', desc: 'Single trigger event' },
                 { type: 'IF (AND)', desc: 'All conditions required' },
@@ -475,13 +477,13 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                   <span className={`font-bold text-xs ${logicType === type ? 'text-[#2962ff]' : 'text-white'}`}>
                     {type}
                   </span>
-                  <span className="text-[10px] text-[#787b86] mt-0.5">{desc}</span>
+                  <span className="sr-only">{desc}</span>
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="p-3.5 bg-[#181b24] border border-[#2a2e39] rounded-xl space-y-2">
+          <div className="program-account p-1.5 bg-[#181b24] border border-[#2a2e39] rounded space-y-1">
             <label className="block text-xs font-semibold text-[#c5d7f6]">Execution account</label>
             <select aria-label="Rule execution account" id="conditional-rule-account" value={accountTarget}
               onChange={e=>{
@@ -498,7 +500,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
           </div>
 
           {/* Conditions & Dependencies Section */}
-          <div className="p-3.5 bg-[#181b24] border border-[#2a2e39] rounded-xl space-y-3">
+          <div className="program-conditions p-1.5 bg-[#181b24] border border-[#2a2e39] rounded space-y-1">
             <div className="flex items-center justify-between">
               <span className="font-bold text-xs text-white flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-[#2962ff]" />
@@ -540,7 +542,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
                     {/* Dependency Type */}
                     <div>
                       <label className="block text-[10px] text-[#787b86] mb-1">Dependency Source</label>
@@ -657,13 +659,13 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                     </div>
                   )}
                   {/* If drawing, allow selecting which drawing on chart */}
-                  {cond.dependencyType === 'drawing' && drawings.length > 0 && (
+                  {cond.dependencyType === 'drawing' && executableDrawings.length > 0 && (
                     <div className="mt-1 pt-1.5 border-t border-[#2a2e39]/60 flex items-center gap-2 text-[11px]">
                       <span className="text-[#787b86]">Select Chart Drawing:</span>
                       <select
                         value={cond.dependencyId || ''}
                         onChange={(e) => {
-                          const found = drawings.find((d) => d.id === e.target.value);
+                          const found = executableDrawings.find((d) => d.id === e.target.value);
                           if (found) {
                             const p = found.points[0]?.price || activeAsset.price;
                             handleUpdateCondition(cond.id, {
@@ -675,7 +677,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                         }}
                         className="flex-1 px-2 py-1 bg-[#131722] border border-[#2a2e39] rounded text-[#d1d4dc]"
                       >
-                        {drawings.map((d) => (
+                        {executableDrawings.map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.type.toUpperCase()} ({d.label || `#${d.id.slice(0, 4)}`}) • $
                             {(d.points[0]?.price || activeAsset.price).toFixed(activeAsset.digits)}
@@ -732,14 +734,14 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
           </div>
 
           {/* THEN Action Section (Order Execution) */}
-          <div className="p-3.5 bg-[#181b24] border border-[#2a2e39] rounded-xl space-y-3">
+          <div className="program-action p-1.5 bg-[#181b24] border border-[#2a2e39] rounded space-y-1">
             <span className="font-bold text-xs text-white flex items-center gap-1.5">
               <ArrowRight className="w-3.5 h-3.5 text-[#00ffa3]" />
               THEN Action & Order Execution
             </span>
 
             {/* Action Buttons Grid */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">
               {[
                 { type: 'enter_long', label: 'Enter Long', color: 'hover:border-[#089981] hover:text-[#089981]', active: 'bg-[#089981]/20 border-[#089981] text-[#089981]' },
                 { type: 'enter_short', label: 'Enter Short', color: 'hover:border-[#f23645] hover:text-[#f23645]', active: 'bg-[#f23645]/20 border-[#f23645] text-[#f23645]' },
@@ -779,7 +781,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
               </label>}
             {/* Execution Detail Parameters */}
             {action !== 'cancel_all' && (
-              <div className="pt-2 border-t border-[#2a2e39]/60 grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="pt-2 border-t border-[#2a2e39]/60 grid grid-cols-2 sm:grid-cols-3 gap-1">
                 {/* Order Type */}
                 <div>
                   <label className="block text-[10px] text-[#787b86] mb-1">Order Type</label>
@@ -852,9 +854,9 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                   </button>
                 </div>}
                 {/* TP & SL for Entry orders */}
-                {action.includes('enter') && (
+                {(action.includes('enter')||action==='tp'||action==='sl_set') && (
                   <>
-                    <div>
+                    {(action.includes('enter')||action==='tp')&&<div>
                       <label className="block text-[10px] text-[#089981] mb-1">Take Profit Target (%)</label>
                       <input
                         type="number"
@@ -863,8 +865,8 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                         onChange={(e) => setTpPercent(parseFloat(e.target.value) || 0)}
                         className="w-full px-2 py-1.5 bg-[#1e222d] border border-[#2a2e39] rounded text-[#089981] font-mono font-bold"
                       />
-                    </div>
-                    <div>
+                    </div>}
+                    {(action.includes('enter')||action==='sl_set')&&<div>
                       <label className="block text-[10px] text-[#f23645] mb-1">Stop Loss Limit (%)</label>
                       <input
                         type="number"
@@ -873,9 +875,10 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                         onChange={(e) => setSlPercent(parseFloat(e.target.value) || 0)}
                         className="w-full px-2 py-1.5 bg-[#1e222d] border border-[#2a2e39] rounded text-[#f23645] font-mono font-bold"
                       />
-                    </div>
+                    </div>}
                   </>
                 )}
+                {action==='increase_position'&&<label className="block text-[10px]">Increase position (%)<input aria-label="Increase position percentage" type="number" min="0.01" step="any" value={increasePercent} onChange={e=>setIncreasePercent(Number(e.target.value))} className="w-full rounded bg-[#131722] border border-[#455066] p-1"/></label>}
 
                 {/* Trailing Stop Loss Offset */}
                 {action === 'sl_trailing' && (
@@ -942,9 +945,9 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
             )}
           </div>
 
-          <p className="text-[10px] text-[#a7b9d5]">IF triggers once. WHENEVER and WHILE respond to a new false → true transition, not every tick. Dynamic ATR protection continues once activated even when a WHILE rule becomes false; stops never loosen automatically.</p>
+          <p className="program-help text-[10px] text-[#a7b9d5]">IF triggers once. WHENEVER and WHILE respond to a new false → true transition, not every tick. Dynamic ATR protection continues once activated even when a WHILE rule becomes false; stops never loosen automatically.</p>
           {/* Interactive Sentence Preview */}
-          <div className="p-3 bg-[#1e222d] border border-[#2a2e39] rounded-xl flex items-center gap-2.5">
+          <div className="program-preview p-1.5 bg-[#1e222d] border border-[#2a2e39] rounded flex items-center gap-1">
             <Info className="w-4 h-4 text-[#2962ff] shrink-0" />
             <div className="text-[11px] text-[#d1d4dc] font-mono leading-relaxed">
               <span className="text-[#787b86]">Rule Logic: </span>
@@ -955,7 +958,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
 
         {validationError&&<p role="alert" className="px-5 py-2 text-xs text-[#ffc5c5] bg-[#3c2634]">{validationError}</p>}
         {/* Modal Footer */}
-        <div className="px-5 py-3 bg-[#1e222d] border-t border-[#2a2e39] flex items-center justify-between">
+        <div className="program-footer px-2 py-1 bg-[#182233] border-t border-[#39495f] flex items-center justify-between gap-1">
           <button
             type="button"
             onClick={handleTest}

@@ -628,6 +628,9 @@ export default function App() {
     return next;
   },[riskPolicy]);
 
+  // The stream lifecycle must not depend on drawing edits or risk preferences.
+  const ruleInputsRef=useRef({drawingsByMarket,applyRuleToPortfolio});
+  ruleInputsRef.current={drawingsByMarket,applyRuleToPortfolio};
   const executeObservedTick=useCallback((market:Asset,at:number,events:string[]=[],indicator?:IndicatorSignal)=>{
     if(!isFreshPaperQuote(market,at))return;
     const key=marketIdentity(market),previous=previousRulePrices.current[key];
@@ -646,7 +649,7 @@ export default function App() {
             !ruleCanActivate(order)||!ruleMatchesMarket(order,market))continue;
           const dependsOnIndicator=order.conditions.some(c=>c.dependencyType==='indicator');
           if(dependsOnIndicator!==Boolean(indicator))continue;
-          const met=ruleConditionsMet(order,market,previous,portfolio,eventIds,drawingsByMarket[key]||[],previousAt,indicator);
+          const met=ruleConditionsMet(order,market,previous,portfolio,eventIds,ruleInputsRef.current.drawingsByMarket[key]||[],previousAt,indicator);
           // Re-arm WHENEVER only after a false observation. Alert dependencies
           // require an actual new event, never a persisted "triggered" flag.
           if((order.conditionLogic==='WHENEVER'||order.conditionLogic==='WHILE') &&
@@ -656,7 +659,7 @@ export default function App() {
           }
           if(!ruleEligibleOnTick(order,met,at))continue;
           try{
-            portfolio=applyRuleToPortfolio(order,portfolio,market);
+            portfolio=ruleInputsRef.current.applyRuleToPortfolio(order,portfolio,market);
             if(orders===record.orders)orders=[...orders];
             orders[i]={...order,triggerCount:order.triggerCount+1,lastTriggeredAt:at,
               lastConditionSatisfied:true,
@@ -670,7 +673,7 @@ export default function App() {
       });
       return changed?{...state,accounts}:state;
     });
-  },[applyRuleToPortfolio,drawingsByMarket]);
+  },[]);
 
   const indicatorMarketKeys=[...new Set(paperAccounts.accounts.flatMap(record=>
     record.orders.filter(o=>o.status==='active'&&ruleCanActivate(o)&&
@@ -1631,7 +1634,7 @@ export default function App() {
       isCancelled = true;
       unsubscribe();
     };
-  }, [activeAsset.symbol, activeAsset.source, activeAsset.exchange, activeAsset.marketType, activeTimeframe, chartRetry,processPriceAlertTick,executeObservedTick,recordFeedEvent]);
+  }, [activeAsset.symbol, activeAsset.source, activeAsset.exchange, activeAsset.marketType, activeAsset.chainId,activeAsset.pairAddress,activeTimeframe, chartRetry,processPriceAlertTick,executeObservedTick,recordFeedEvent]);
 
   // All new paper trades must pass through the validated right-side order ticket.
   const handleSubmitTicketOrder = (request:PaperOrderRequest):string|null => {
@@ -1779,8 +1782,9 @@ export default function App() {
 
   const handleSaveConditionalOrder=useCallback((order:ConditionalOrder)=>{
     if(paperTradingBlocked){
-      setPaperError('Unlock the single writer paper ledger before saving conditional rules.');
-      return;
+      const message='Unlock the single writer paper ledger before saving conditional rules.';
+      setPaperError(message);
+      return message;
     }
     try{
       // Verify the target synchronously so the user cannot select a deleted
@@ -1791,8 +1795,10 @@ export default function App() {
       setActiveNotification({id:String(Date.now()),type:'info',
         message:`Rule "${order.title}" assigned to ${order.accountScope==='all_paper'?
           'all paper accounts':'the selected paper account'}. Each account evaluates independently while this browser remains open.`});
+      return null;
     }catch(error){
-      setPaperError(error instanceof Error?error.message:'Unable to assign conditional rule.');
+      const message=error instanceof Error?error.message:'Unable to assign conditional rule.';
+      setPaperError(message);return message;
     }
   },[paperTradingBlocked,paperAccounts]);
 
@@ -2183,7 +2189,33 @@ export default function App() {
             editRequest={mobileExitRequest}
             onAdvancedConditional={()=>handleOpenCreateConditionalOrder({
               type:'position',label:(activePosition?.symbol||activeAsset.symbol)+' position'})}
-          />
+          >
+            <ConditionalOrderModal
+        isOpen={isConditionalOrderModalOpen}
+        onClose={() => setIsConditionalOrderModalOpen(false)}
+        activeAsset={activeAsset}
+        drawings={drawings}
+        alerts={alerts.map(a=>({
+          id:a.id,symbol:a.symbol,
+          title:`${a.symbol} ${a.condition.replaceAll('_',' ')} ${a.targetPrice}`,
+          message:a.notes||'Price alert event',timeframe:a.timeframe||'1m',
+          status:(a.paused?'Paused':a.triggered?'Triggered':'Active') as DetailedAlert['status'],
+          dateStr:new Date(a.createdAt).toLocaleString(),type:'price' as const,
+        }))}
+        positions={paperPositions}
+        accountOptions={paperAccounts.accounts.map(a=>({
+          id:a.id,name:a.portfolio.account.name,currency:a.portfolio.settings.currency
+        }))}
+        activeAccountId={paperAccounts.activeId}
+        accountPositions={Object.fromEntries(paperAccounts.accounts.map(record=>[
+          record.id,record.portfolio.positions
+        ]))}
+        initialDependency={selectedDependencyForOrder}
+        orderToEdit={orderToEdit}
+        onSaveOrder={handleSaveConditionalOrder}
+        onTestTrigger={handleTestTriggerConditionalOrder}
+      />
+          </MobileTradingControls>
         </div>
 
         {/* Tickets are viewport overlays, never descendants of clipped chart columns. */}
@@ -2388,33 +2420,7 @@ export default function App() {
         }}
       />
 
-      <ViewportPortal>
-      <ConditionalOrderModal
-        isOpen={isConditionalOrderModalOpen}
-        onClose={() => setIsConditionalOrderModalOpen(false)}
-        activeAsset={activeAsset}
-        drawings={drawings}
-        alerts={alerts.map(a=>({
-          id:a.id,symbol:a.symbol,
-          title:`${a.symbol} ${a.condition.replaceAll('_',' ')} ${a.targetPrice}`,
-          message:a.notes||'Price alert event',timeframe:a.timeframe||'1m',
-          status:(a.paused?'Paused':a.triggered?'Triggered':'Active') as DetailedAlert['status'],
-          dateStr:new Date(a.createdAt).toLocaleString(),type:'price' as const,
-        }))}
-        positions={paperPositions}
-        accountOptions={paperAccounts.accounts.map(a=>({
-          id:a.id,name:a.portfolio.account.name,currency:a.portfolio.settings.currency
-        }))}
-        activeAccountId={paperAccounts.activeId}
-        accountPositions={Object.fromEntries(paperAccounts.accounts.map(record=>[
-          record.id,record.portfolio.positions
-        ]))}
-        initialDependency={selectedDependencyForOrder}
-        orderToEdit={orderToEdit}
-        onSaveOrder={handleSaveConditionalOrder}
-        onTestTrigger={handleTestTriggerConditionalOrder}
-      />
-      </ViewportPortal>
+
     </div>
   );
 }

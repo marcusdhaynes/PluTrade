@@ -781,7 +781,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
     <div
       ref={containerRef}
       id="tradingview-drawing-overlay"
-      className={`absolute inset-0 z-[45] select-none overflow-hidden ${
+      className={`absolute inset-0 z-[45] select-none overflow-clip ${
         isBending
           ? 'cursor-grabbing pointer-events-auto'
           : hoveredBendInfo
@@ -800,7 +800,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
       onPointerLeave={e=>{if(rulerDragRef.current||dragRef.current)return;handlePointerUp(e);}}
       onContextMenu={e=>{if(isInteractiveDrawing){e.preventDefault();e.stopPropagation();rulerDragRef.current=null;setInProgressPoints([]);setActiveTool('cursor');}}}
     >
-      <svg className={`w-full h-full pointer-events-none overflow-visible ${areDrawingsLocked||isInteractiveDrawing?"[&_*]:!pointer-events-none":""}`}>
+      <svg className={`w-full h-full pointer-events-none overflow-hidden ${areDrawingsLocked||isInteractiveDrawing?"[&_*]:!pointer-events-none":""}`}>
         {/* SVG Defs for markers & gradients */}
         <defs>
           <filter id="snap-glow" x="-50%" y="-50%" width="200%" height="200%">
@@ -818,6 +818,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         {drawings.map((drawing) => {
           const isSelected = selectedDrawingId === drawing.id;
           const stroke = drawing.color || '#2962ff';
+          const dash=drawing.lineStyle==='dashed'?'5 4':drawing.lineStyle==='dotted'?'1 3':drawing.lineStyle==='solid'?'none':undefined;
 
           const renderDrawingContent = () => {
           // 1. HORIZONTAL LINE (Alt + H)
@@ -840,13 +841,13 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   y2={p.y}
                   stroke={stroke}
                   strokeWidth={isSelected ? 3 : drawing.lineWidth}
-                  strokeDasharray="4 3"
+                  strokeDasharray={dash??'4 3'}
                 />
                 <circle cx={p.x} cy={p.y} r={isSelected ? 5 : 3.5} fill={stroke} />
                 {isSelected && (
                   <circle cx={p.x} cy={p.y} r={8} fill="none" stroke={stroke} strokeWidth={1.5} />
                 )}
-                <rect x="94%" y={p.y - 9} width="55" height="18" rx="3" fill="#1e222d" stroke={stroke} strokeWidth="1" />
+                <rect x="94%" y={p.y - 9} width="55" height="18" rx="3" fill="#1e222d" stroke={stroke} strokeDasharray={dash} strokeWidth="1" />
                 <text x="94.5%" y={p.y + 3.5} fill="#d1d4dc" fontSize="10" fontFamily="monospace" fontWeight="bold">
                   {drawing.points[0].price.toFixed(2)}
                 </text>
@@ -872,7 +873,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   y1={p.y}
                   x2="100%"
                   y2={p.y}
-                  stroke={stroke}
+                  stroke={stroke} strokeDasharray={dash}
                   strokeWidth={isSelected ? 3 : drawing.lineWidth}
                 />
                 <circle cx={p.x} cy={p.y} r={isSelected ? 5 : 3.5} fill={stroke} />
@@ -903,7 +904,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   y2="100%"
                   stroke={stroke}
                   strokeWidth={isSelected ? 3 : drawing.lineWidth}
-                  strokeDasharray="4 3"
+                  strokeDasharray={dash??'4 3'}
                 />
                 <circle cx={p.x} cy={p.y} r={isSelected ? 5 : 3.5} fill={stroke} />
                 {isSelected && (
@@ -926,8 +927,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   setSelectedDrawingId(drawing.id);
                 }}
               >
-                <line x1={0} y1={p.y} x2="100%" y2={p.y} stroke={stroke} strokeWidth={1} strokeDasharray="3 3" />
-                <line x1={p.x} y1={0} x2={p.x} y2="100%" stroke={stroke} strokeWidth={1} strokeDasharray="3 3" />
+                <line x1={0} y1={p.y} x2="100%" y2={p.y} stroke={stroke} strokeWidth={1} strokeDasharray={dash??'3 3'} />
+                <line x1={p.x} y1={0} x2={p.x} y2="100%" stroke={stroke} strokeWidth={1} strokeDasharray={dash??'3 3'} />
                 <circle cx={p.x} cy={p.y} r={4} fill={stroke} />
                 {isSelected && <circle cx={p.x} cy={p.y} r={8} fill="none" stroke={stroke} strokeWidth={1.5} />}
               </g>
@@ -957,7 +958,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   y1={p1.y}
                   x2={p2.x}
                   y2={p2.y}
-                  stroke={stroke}
+                  stroke={stroke} strokeDasharray={dash}
                   strokeWidth={isSelected ? 3 : drawing.lineWidth}
                 />
                 <circle cx={p1.x} cy={p1.y} r={isSelected ? 5 : 3.5} fill={stroke} />
@@ -965,7 +966,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
 
                 {isSelected && (
                   <g transform={`translate(${(p1.x + p2.x) / 2}, ${(p1.y + p2.y) / 2 - 12})`}>
-                    <rect x="-35" y="-12" width="70" height="18" rx="4" fill="#131722" stroke={stroke} strokeWidth="1" />
+                    <rect x="-35" y="-12" width="70" height="18" rx="4" fill="#131722" stroke={stroke} strokeDasharray={dash} strokeWidth="1" />
                     <text x="0" y="0" fill="#d1d4dc" fontSize="10" fontFamily="monospace" fontWeight="bold" textAnchor="middle">
                       {deltaPrice > 0 ? '+' : ''}
                       {deltaPrice.toFixed(2)} ({pctChange}%)
@@ -1002,7 +1003,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   y1={p1.y}
                   x2={targetX}
                   y2={targetY}
-                  stroke={stroke}
+                  stroke={stroke} strokeDasharray={dash}
                   strokeWidth={isSelected ? 3 : drawing.lineWidth}
                 />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
@@ -1036,13 +1037,13 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   setSelectedDrawingId(drawing.id);
                 }}
               >
-                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={isSelected ? 3 : drawing.lineWidth} />
+                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : drawing.lineWidth} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={4} fill={stroke} />
 
                 {/* Info Card attached at midpoint */}
                 <g transform={`translate(${midX}, ${midY - 28})`}>
-                  <rect x="-65" y="-16" width="130" height="34" rx="5" fill="#171b26" stroke={stroke} strokeWidth="1.2" filter="drop-shadow(0 2px 6px rgba(0,0,0,0.5))" />
+                  <rect x="-65" y="-16" width="130" height="34" rx="5" fill="#171b26" stroke={stroke} strokeDasharray={dash} strokeWidth="1.2" filter="drop-shadow(0 2px 6px rgba(0,0,0,0.5))" />
                   <text x="0" y="-3" fill="#ffffff" fontSize="10" fontFamily="monospace" fontWeight="bold" textAnchor="middle">
                     {deltaPrice >= 0 ? '+' : ''}{deltaPrice.toFixed(2)} ({pctChange}%)
                   </text>
@@ -1077,7 +1078,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   setSelectedDrawingId(drawing.id);
                 }}
               >
-                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={stroke} strokeWidth={isSelected ? 3 : drawing.lineWidth} />
+                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : drawing.lineWidth} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={4} fill={stroke} />
               </g>
@@ -1104,7 +1105,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   setSelectedDrawingId(drawing.id);
                 }}
               >
-                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={isSelected ? 3 : drawing.lineWidth} />
+                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : drawing.lineWidth} />
                 {/* Horizontal reference baseline */}
                 <line x1={p1.x} y1={p1.y} x2={p1.x + 60} y2={p1.y} stroke="#787b86" strokeWidth={1} strokeDasharray="3 3" />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
@@ -1116,11 +1117,11 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                     p1.x + Math.cos(-Number(angleDeg) * (Math.PI / 180)) * arcRadius
                   } ${p1.y + Math.sin(-Number(angleDeg) * (Math.PI / 180)) * arcRadius}`}
                   fill="none"
-                  stroke={stroke}
+                  stroke={stroke} strokeDasharray={dash}
                   strokeWidth="1.5"
                 />
 
-                <rect x={p1.x + 40} y={p1.y - 18} width="48" height="18" rx="3" fill="#131722" stroke={stroke} strokeWidth="1" />
+                <rect x={p1.x + 40} y={p1.y - 18} width="48" height="18" rx="3" fill="#131722" stroke={stroke} strokeDasharray={dash} strokeWidth="1" />
                 <text x={p1.x + 64} y={p1.y - 6} fill="#ffffff" fontSize="10" fontFamily="monospace" fontWeight="bold" textAnchor="middle">
                   {angleDeg}°
                 </text>
@@ -1179,7 +1180,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                 <path
                   d={pathD}
                   fill="none"
-                  stroke={stroke}
+                  stroke={stroke} strokeDasharray={dash}
                   strokeWidth={isSelected ? 3.5 : isHovered ? 3 : drawing.lineWidth}
                   strokeLinecap="round"
                 />
@@ -1192,7 +1193,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                 {(isSelected || isHovered) && (
                   <g>
                     {/* Dashed control guide when selected */}
-                    <line x1={(p0.x + p1.x) / 2} y1={(p0.y + p1.y) / 2} x2={pc.x} y2={pc.y} stroke={stroke} strokeWidth={1} strokeDasharray="3 3" opacity={0.6} />
+                    <line x1={(p0.x + p1.x) / 2} y1={(p0.y + p1.y) / 2} x2={pc.x} y2={pc.y} stroke={stroke} strokeWidth={1} strokeDasharray={dash??'3 3'} opacity={0.6} />
                     <circle
                       cx={pc.x}
                       cy={pc.y}
@@ -1252,11 +1253,11 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   fillOpacity={0.15}
                 />
                 {/* Baseline */}
-                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeWidth={isSelected ? 3 : 2} />
+                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : 2} />
                 {/* Parallel line */}
-                <line x1={p0_2.x} y1={p0_2.y} x2={p1_2.x} y2={p1_2.y} stroke={stroke} strokeWidth={isSelected ? 3 : 2} />
+                <line x1={p0_2.x} y1={p0_2.y} x2={p1_2.x} y2={p1_2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : 2} />
                 {/* 50% Midline */}
-                <line x1={mid0.x} y1={mid0.y} x2={mid1.x} y2={mid1.y} stroke={stroke} strokeWidth={1} strokeDasharray="4 3" />
+                <line x1={mid0.x} y1={mid0.y} x2={mid1.x} y2={mid1.y} stroke={stroke} strokeWidth={1} strokeDasharray={dash??'4 3'} />
 
                 <circle cx={p0.x} cy={p0.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
@@ -1294,11 +1295,11 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   fillOpacity={0.14}
                 />
                 {/* Central regression line */}
-                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeWidth={2} />
+                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
                 {/* Upper band (+2 sigma) */}
-                <line x1={p0.x} y1={p0.y - channelHeight} x2={p1.x} y2={p1.y - channelHeight} stroke={stroke} strokeWidth={1.2} strokeDasharray="3 3" />
+                <line x1={p0.x} y1={p0.y - channelHeight} x2={p1.x} y2={p1.y - channelHeight} stroke={stroke} strokeWidth={1.2} strokeDasharray={dash??'3 3'} />
                 {/* Lower band (-2 sigma) */}
-                <line x1={p0.x} y1={p0.y + channelHeight} x2={p1.x} y2={p1.y + channelHeight} stroke={stroke} strokeWidth={1.2} strokeDasharray="3 3" />
+                <line x1={p0.x} y1={p0.y + channelHeight} x2={p1.x} y2={p1.y + channelHeight} stroke={stroke} strokeWidth={1.2} strokeDasharray={dash??'3 3'} />
                 <circle cx={p0.x} cy={p0.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
               </g>
@@ -1325,9 +1326,9 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               >
                 <polygon points={`${p0.x},${p0.y} ${p1.x},${p1.y} ${p1.x},${p2.y} ${p0.x},${p2.y}`} fill={stroke} fillOpacity={0.15} />
                 {/* Sloped baseline */}
-                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeWidth={2} />
+                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
                 {/* Flat horizontal line */}
-                <line x1={p0.x} y1={p2.y} x2={p1.x} y2={p2.y} stroke={stroke} strokeWidth={2} />
+                <line x1={p0.x} y1={p2.y} x2={p1.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
                 <circle cx={p0.x} cy={p0.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={4} fill={stroke} />
@@ -1354,8 +1355,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                 }}
               >
                 <polygon points={`${p0.x},${p0.y} ${p1.x},${p1.y} ${p2.x},${p2.y}`} fill={stroke} fillOpacity={0.15} />
-                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeWidth={2} />
-                <line x1={p0.x} y1={p0.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={2} />
+                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
+                <line x1={p0.x} y1={p0.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
                 <circle cx={p0.x} cy={p0.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={4} fill={stroke} />
@@ -1406,10 +1407,10 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                 }}
               >
                 {/* Prongs & Median */}
-                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={1} strokeDasharray="3 3" />
-                <line x1={origin.x} y1={origin.y} x2={medianEnd.x} y2={medianEnd.y} stroke={stroke} strokeWidth={2} />
-                <line x1={p1.x} y1={p1.y} x2={prong1End.x} y2={prong1End.y} stroke={stroke} strokeWidth={1.5} />
-                <line x1={p2.x} y1={p2.y} x2={prong2End.x} y2={prong2End.y} stroke={stroke} strokeWidth={1.5} />
+                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={1} strokeDasharray={dash??'3 3'} />
+                <line x1={origin.x} y1={origin.y} x2={medianEnd.x} y2={medianEnd.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
+                <line x1={p1.x} y1={p1.y} x2={prong1End.x} y2={prong1End.y} stroke={stroke} strokeDasharray={dash} strokeWidth={1.5} />
+                <line x1={p2.x} y1={p2.y} x2={prong2End.x} y2={prong2End.y} stroke={stroke} strokeDasharray={dash} strokeWidth={1.5} />
 
                 <circle cx={origin.x} cy={origin.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
@@ -1445,7 +1446,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   height={height}
                   fill={stroke}
                   fillOpacity={0.15}
-                  stroke={stroke}
+                  stroke={stroke} strokeDasharray={dash}
                   strokeWidth={isSelected ? 2.5 : 1.5}
                 />
               </g>
@@ -1799,8 +1800,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         if(!selected)return null;
         const points=selected.points.map(getCoordinates).filter((p):p is {x:number;y:number}=>p!==null);
         if(points.length===0)return null;
-        const canvasW=containerRef.current?.clientWidth||320;
-        const canvasH=containerRef.current?.clientHeight||240;
+        const canvasW=chart?.timeScale().width()||containerRef.current?.clientWidth||320;
+        const canvasH=chart?.panes()[0]?.getHeight()||containerRef.current?.clientHeight||240;
         const farRight=Math.max(...points.map(p=>p.x));
         const topMost=Math.min(...points.map(p=>p.y));
         // A 52px toolbar stays entirely in the plotting area at every zoom.
@@ -1826,7 +1827,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
             <Trash2 size={13}/>
           </button>
           {styleEditorOpen&&<div role="dialog" aria-label="Drawing style"
-            style={top>canvasH-170?{bottom:'calc(100% + 4px)'}:{top:'calc(100% + 4px)'}}
+            style={{left:Math.max(-left,Math.min(0,canvasW-left-160)),...(top>canvasH-130?{bottom:'calc(100% + 4px)'}:{top:'calc(100% + 4px)'})}}
             className="absolute right-0 z-[90] w-[156px] rounded-md border border-[#445267] bg-[#192231] p-2 text-[11px] shadow-xl">
             <label className="flex items-center justify-between gap-2">
               Color
@@ -1844,7 +1845,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
             <label className="mt-2 flex items-center justify-between gap-2">
               Dashed
               <input type="checkbox" aria-label="Dashed drawing line"
-                checked={selected.lineStyle==='dashed'}
+                checked={selected.lineStyle==='dashed'||(selected.lineStyle===undefined&&['horizontal','vertical','crossline'].includes(selected.type))}
                 onChange={e=>applyStyle({lineStyle:e.target.checked?'dashed':'solid'})}/>
             </label>
           </div>}
