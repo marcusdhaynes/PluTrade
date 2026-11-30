@@ -121,6 +121,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
           id: `cond-${Date.now()}`,
           dependencyType: 'drawing',
           dependencyId: d.id,
+          drawingLine: defaultDrawingLine(d),
           dependencyLabel: `${d.type.toUpperCase()} (${d.label || `#${d.id.slice(0, 4)}`}) at $${p.toFixed(activeAsset.digits)}`,
           operator: activeAsset.price < p ? 'crosses_above' : 'crosses_below',
           thresholdValue: p,
@@ -213,12 +214,14 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
         // Automatically update label if type changed
         if (updates.dependencyType && updates.dependencyType !== c.dependencyType) {
           updated.dependencyId=undefined;
+          updated.drawingLine=undefined;
           updated.secondaryValue=undefined;
           if (updates.dependencyType === 'drawing') {
             const firstDrawing = executableDrawings[0];
             if (firstDrawing) {
               const p = firstDrawing.points[0]?.price || activeAsset.price;
               updated.dependencyId = firstDrawing.id;
+              updated.drawingLine=defaultDrawingLine(firstDrawing);
               updated.dependencyLabel = `${firstDrawing.type.toUpperCase()} at $${p.toFixed(activeAsset.digits)}`;
               updated.thresholdValue = p;
               updated.operator = 'crosses_either';
@@ -289,13 +292,13 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
       conditions,
       action,
       execution: {
-        orderType,
-        limitPrice: orderType === 'limit' ? limitPrice : undefined,
+        orderType:action.includes('enter')?orderType:'market',
+        limitPrice: action.includes('enter')&&orderType === 'limit' ? limitPrice : undefined,
         size,
         sizeUnit,
         positionId:positionTarget||undefined,
         dynamicTrailing:action==='sl_dynamic'?dynamicSettings:undefined,
-        tpPercent: action.includes('enter') || action === 'tp' ? tpPercent : undefined,
+        tpPercent: action.includes('enter') ? tpPercent : undefined,
         slPercent: action.includes('enter') || action === 'sl_set' ? slPercent : undefined,
         trailingPercent: action === 'sl_trailing' ? trailingPercent : undefined,
         reducePercent: action === 'reduce_position' ? reducePercent : undefined,
@@ -319,12 +322,13 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
 
   const handleSave = () => {
     const order = buildOrderObject();
-    if(!ruleCanActivate(order)){
+    if(!ruleCanActivate(order)|| (action==='increase_position'&&(!Number.isFinite(increasePercent)||increasePercent<=0||increasePercent>100))|| (action==='sl_set'&&(!Number.isFinite(slPercent)||slPercent<=0||slPercent>=100))|| (action.includes('enter')&&orderType==='limit'&&(!Number.isFinite(limitPrice)||limitPrice<=0))){
       setValidationError('This rule has invalid/unavailable conditions, size, or protection settings. Select a supported drawing, threshold and action.');
       return;
     }
     const invalidDrawing=order.conditions.some(c=>c.dependencyType==='drawing'&&
       (!executableDrawings.some(d=>d.id===c.dependencyId)||
+        (!!c.drawingLine&&!drawingLines(executableDrawings.find(d=>d.id===c.dependencyId)!).some(line=>line.id===c.drawingLine))||
         (['enters_zone','exits_zone','inside_zone','outside_zone'].includes(c.operator)&&
           drawings.find(d=>d.id===c.dependencyId)?.type!=='rectangle')));
     if(invalidDrawing){
@@ -373,7 +377,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
         actionSummary = `Exit Short Position (Market Close)`;
         break;
       case 'tp':
-        actionSummary = `Take Profit (Lock In +${tpPercent}%)`;
+        actionSummary = `Take Profit (close on trigger)`;
         break;
       case 'sl_set':
         actionSummary = `Set Fixed Stop Loss (-${slPercent}%)`;
@@ -670,6 +674,8 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                             const p = found.points[0]?.price || activeAsset.price;
                             handleUpdateCondition(cond.id, {
                               dependencyId: found.id,
+                              drawingLine:defaultDrawingLine(found),
+                              operator:found.type==='rectangle'?cond.operator: (['enters_zone','exits_zone','inside_zone','outside_zone'].includes(cond.operator)?'crosses_either':cond.operator),
                               dependencyLabel: `${found.type.toUpperCase()} (${found.label || `#${found.id.slice(0, 4)}`}) at $${p.toFixed(activeAsset.digits)}`,
                               thresholdValue: p,
                             });
@@ -687,6 +693,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                     </div>
                   )}
 
+                  {cond.dependencyType==='drawing'&&(()=>{const d=executableDrawings.find(d=>d.id===cond.dependencyId);if(!d)return null;const lines=drawingLines(d);return lines.length>1?<label className="flex items-center gap-2">Drawing line<select aria-label={`Condition ${idx+1} drawing line`} value={cond.drawingLine||defaultDrawingLine(d)} onChange={e=>handleUpdateCondition(cond.id,{drawingLine:e.target.value})} className="flex-1 rounded border border-[#49516a] bg-[#131722]">{lines.map(line=><option key={line.id} value={line.id}>{line.label}</option>)}</select></label>:null;})()}
                   {cond.dependencyType==='utc_session'&&<label className="flex items-center gap-2 text-[11px] text-[#b9c9e1]">
                     UTC End Hour (0–23.75)
                     <input aria-label="UTC session end hour" type="number" step="0.25" min="0" max="23.75"
@@ -770,7 +777,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
               ))}
             </div>
 
-            {(action==='exit_long'||action==='exit_short'||action==='tp'||action==='sl_set'||
+            {(action==='increase_position'||action==='exit_long'||action==='exit_short'||action==='tp'||action==='sl_set'||
               action==='sl_trailing'||action==='sl_dynamic'||action==='reduce_position')&&
               <label className="block text-[11px] text-[#b4c6e0]">Target Position
                 <select aria-label="Target position" value={positionTarget} onChange={e=>setPositionTarget(e.target.value)}
@@ -782,8 +789,8 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
             {/* Execution Detail Parameters */}
             {action !== 'cancel_all' && (
               <div className="pt-2 border-t border-[#2a2e39]/60 grid grid-cols-2 sm:grid-cols-3 gap-1">
-                {/* Order Type */}
-                <div>
+                {/* Order Type (entry actions only) */}
+                {action.includes('enter')&&<div>
                   <label className="block text-[10px] text-[#787b86] mb-1">Order Type</label>
                   <div className="flex rounded border border-[#2a2e39] overflow-hidden">
                     <button
@@ -805,10 +812,10 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                       Limit
                     </button>
                   </div>
-                </div>
+                </div>}
 
                 {/* Limit Price if Limit */}
-                {orderType === 'limit' && (
+                {action.includes('enter')&&orderType === 'limit' && (
                   <div>
                     <label className="block text-[10px] text-[#787b86] mb-1">Limit Price ($)</label>
                     <input
@@ -822,7 +829,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                 )}
 
                 {/* Order Size */}
-                {(action.includes('enter') || action === 'increase_position') && (
+                {action.includes('enter') && (
                   <div>
                     <label className="block text-[10px] text-[#787b86] mb-1">Position Size</label>
                     <div className="flex items-center gap-1">
@@ -847,16 +854,16 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                   </div>
                 )}
 
-                {(action.includes('enter')||action==='increase_position')&&<div className="flex items-end">
+                {action.includes('enter')&&<div className="flex items-end">
                   <button type="button" className="rounded border border-[#4c66a1] px-3 py-2 text-[11px] text-[#a8caff] hover:bg-[#293959]"
                     onClick={()=>{setSizeUnit('equity_percent');setSize(99);}}>
                     Use 99% of Equity
                   </button>
                 </div>}
                 {/* TP & SL for Entry orders */}
-                {(action.includes('enter')||action==='tp'||action==='sl_set') && (
+                {(action.includes('enter')||action==='sl_set') && (
                   <>
-                    {(action.includes('enter')||action==='tp')&&<div>
+                    {action.includes('enter')&&<div>
                       <label className="block text-[10px] text-[#089981] mb-1">Take Profit Target (%)</label>
                       <input
                         type="number"

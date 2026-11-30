@@ -255,3 +255,27 @@ test('multi-click drawings complete across existing geometry and future chart sp
   await expect(overlay).toHaveAttribute('data-draft-points','0');
   await expect(overlay.locator('[data-drawing-type="rectangle"]')).toHaveCount(1);
 });
+
+test('drawing dash edits do not reload market history or move the geometry',async({page})=>{
+  let historyRequests=0;
+  page.on('request',request=>{if(request.url().includes('api.exchange.coinbase.com/products/BTC-USD/candles'))historyRequests++;});
+  await page.goto('./');
+  await expect(page.locator('#chart-data-recovery')).toHaveCount(0);
+  await page.getByTitle('Trend Line').click();
+  const overlay=page.locator('#tradingview-drawing-overlay');
+  await overlay.click({position:{x:210,y:160}});
+  await overlay.click({position:{x:300,y:200}});
+  const line=overlay.locator('[data-drawing-type="trendline"] line').first();
+  await expect(line).toBeVisible();
+  await page.getByRole('button',{name:'Edit selected drawing'}).click();
+  const dashed=page.getByLabel('Dashed drawing line');
+  const geometry=await line.evaluate(el=>['x1','y1','x2','y2'].map(k=>el.getAttribute(k)));
+  const before=historyRequests;
+  await dashed.check();
+  await expect(line).toHaveAttribute('stroke-dasharray','5 4');
+  await dashed.uncheck();
+  await expect(line).toHaveAttribute('stroke-dasharray','none');
+  await expect.poll(()=>line.evaluate(el=>['x1','y1','x2','y2'].map(k=>el.getAttribute(k)))).toEqual(geometry);
+  expect(historyRequests).toBe(before);
+  await expect(page.locator('#chart-data-recovery')).toHaveCount(0);
+});

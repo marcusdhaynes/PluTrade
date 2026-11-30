@@ -31,6 +31,11 @@ test('IF → THEN / WHILE builder binds drawing crossings and equity-sized entri
   await page.getByRole('button',{name:'New Conditional Order'}).click();
   const modal=page.locator('#conditional-order-builder-modal');
   await expect(modal).toBeVisible();
+  const strip=await page.locator('#plutrade-mobile-trade-controls').boundingBox();
+  const panel=await modal.boundingBox();
+  expect(strip&&panel).toBeTruthy();
+  expect(Math.abs(panel!.y+panel!.height-strip!.y)).toBeLessThanOrEqual(2);
+  expect(panel!.height).toBeLessThanOrEqual(441);
   await modal.getByLabel('Rule execution account').selectOption('all');
   await modal.getByRole('button',{name:/WHILE/}).click();
   await modal.getByLabel('Condition 1 source').selectOption('drawing');
