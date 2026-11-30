@@ -412,8 +412,8 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
         {/* Modal Header */}
         <div className="program-header px-2 py-1 border-b border-[#39495f] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-[#2962ff]/20 border border-[#2962ff]/40 flex items-center justify-center text-[#2962ff]">
-              <Zap className="w-4 h-4" />
+            <div className="w-5 h-5 shrink-0 rounded bg-[#2962ff]/20 border border-[#2962ff]/40 flex items-center justify-center text-[#2962ff]">
+              <Zap className="w-3 h-3" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -500,7 +500,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
               {accountOptions.map(item=><option key={item.id} value={item.id}>{item.name} · {item.currency}{item.id===activeAccountId?' (active)':''}</option>)}
               <option value="all">Every Paper Account (independent execution)</option>
             </select>
-            <p className="text-[10px] text-[#96a7c5]">Rule executions use the selected PAPER ledger(s) only; no real broker order is placed. Each account's market currency, available margin, quote freshness, and risk rules are checked independently. Unavailable accounts cannot fill.</p>
+            <p className="text-[10px] text-[#96a7c5]">Paper only · Currency, margin, fresh quotes and risk checks apply per account.</p>
           </div>
 
           {/* Conditions & Dependencies Section */}
@@ -546,7 +546,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
+                  <div className="program-condition-fields grid grid-cols-2 gap-1">
                     {/* Dependency Type */}
                     <div>
                       <label className="block text-[10px] text-[#787b86] mb-1">Dependency Source</label>
@@ -748,7 +748,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
             </span>
 
             {/* Action Buttons Grid */}
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">
+            <div className="program-action-grid grid grid-cols-3 gap-1">
               {[
                 { type: 'enter_long', label: 'Enter Long', color: 'hover:border-[#089981] hover:text-[#089981]', active: 'bg-[#089981]/20 border-[#089981] text-[#089981]' },
                 { type: 'enter_short', label: 'Enter Short', color: 'hover:border-[#f23645] hover:text-[#f23645]', active: 'bg-[#f23645]/20 border-[#f23645] text-[#f23645]' },
@@ -788,7 +788,7 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
               </label>}
             {/* Execution Detail Parameters */}
             {action !== 'cancel_all' && (
-              <div className="pt-2 border-t border-[#2a2e39]/60 grid grid-cols-2 sm:grid-cols-3 gap-1">
+              <div className="program-execution-grid pt-1 border-t border-[#2a2e39]/60 grid grid-cols-2 gap-1">
                 {/* Order Type (entry actions only) */}
                 {action.includes('enter')&&<div>
                   <label className="block text-[10px] text-[#787b86] mb-1">Order Type</label>
@@ -902,10 +902,10 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
                   </div>
                 )}
 
-                {action==='sl_dynamic'&&<div className="md:col-span-3 space-y-2 rounded-md border border-[#4a5266] bg-[#202938] p-3">
+                {action==='sl_dynamic'&&<div className="program-atr col-span-full space-y-1 rounded-md border border-[#4a5266] bg-[#202938] p-1">
                   <strong className="block text-xs text-[#ffd08a]">Chandelier Exit · Wilder ATR (Closed Candles)</strong>
-                  <p className="text-[10px] text-[#a6b7d2]">Long: highest high − ATR × factor. Short: lowest low + ATR × factor. Stop only tightens. Requires real historical candles; missing bars leave the existing fixed stop in place.</p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <p className="text-[10px] text-[#a6b7d2]">Long: high − ATR × factor. Short: low + ATR × factor. Tightens only; missing history preserves the fixed stop.</p>
+                  <div className="program-atr-fields grid grid-cols-2 gap-1">
                     <label className="text-[10px] text-[#abbdd7]">ATR Period
                       <input aria-label="Dynamic ATR period" type="number" min="2" max="100" step="1"
                         value={dynamicSettings.period} onChange={e=>setDynamicSettings(v=>({...v,period:Number(e.target.value)}))}
@@ -952,11 +952,11 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
             )}
           </div>
 
-          <p className="program-help text-[10px] text-[#a7b9d5]">IF triggers once. WHENEVER and WHILE respond to a new false → true transition, not every tick. Dynamic ATR protection continues once activated even when a WHILE rule becomes false; stops never loosen automatically.</p>
+          <p className="program-help text-[10px] text-[#a7b9d5]">IF: once. WHENEVER / WHILE: new false → true edge only. Activated ATR protection persists and never loosens automatically.</p>
           {/* Interactive Sentence Preview */}
           <div className="program-preview p-1.5 bg-[#1e222d] border border-[#2a2e39] rounded flex items-center gap-1">
             <Info className="w-4 h-4 text-[#2962ff] shrink-0" />
-            <div className="text-[11px] text-[#d1d4dc] font-mono leading-relaxed">
+            <div className="text-[10px] text-[#d1d4dc] font-mono leading-tight min-w-0 break-words">
               <span className="text-[#787b86]">Rule Logic: </span>
               <span className="font-bold text-white">{previewStatement()}</span>
             </div>
