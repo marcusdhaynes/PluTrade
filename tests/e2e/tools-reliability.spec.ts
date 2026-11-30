@@ -220,3 +220,38 @@ test('starred drawing shortcuts stay visible; redundant favorites button is gone
   await expect(page.locator('#color-picker-trigger-btn').locator('xpath=following-sibling::div')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('multi-click drawings complete across existing geometry and future chart space',async({page})=>{
+  await page.goto('./');
+  await expect(page.locator('#chart-data-recovery')).toHaveCount(0);
+  const overlay=page.locator('#tradingview-drawing-overlay');
+  const draw=async(x:number,y:number)=>{await overlay.click({position:{x,y}});};
+  await page.getByTitle('Trend Line').click();
+  await draw(210,160);
+  await expect(overlay).toHaveAttribute('data-draft-points','1');
+  await expect(overlay.getByTestId('drawing-draft-preview')).toBeVisible();
+  await draw(300,200);
+  await expect(overlay.locator('[data-drawing-type="trendline"]')).toHaveCount(1);
+  await expect(overlay).toHaveAttribute('data-draft-points','0');
+  await page.getByTitle('Trend Line').click();
+  await draw(380,120);
+  await draw(300,200);
+  await expect(overlay.locator('[data-drawing-type="trendline"]')).toHaveCount(2);
+  await expect(overlay).toHaveAttribute('data-draft-points','0');
+  await page.locator('#time-scale-settings-btn').click();
+  const settings=page.getByRole('dialog',{name:'Time scale settings'});
+  await settings.getByLabel('Right offset').fill('30');
+  await settings.getByRole('button',{name:'Close'}).click();
+  await page.locator('#left-tool-rectangle').click();
+  await draw(210,160);
+  const box=await overlay.boundingBox();
+  if(!box)throw Error('Chart overlay unavailable');
+  await draw(Math.floor(box.width-120),220);
+  await expect(overlay.locator('[data-drawing-type="rectangle"]')).toHaveCount(1);
+  await expect(overlay).toHaveAttribute('data-draft-points','0');
+  await page.locator('#left-tool-rectangle').click();
+  await draw(210,160);
+  await page.keyboard.press('Escape');
+  await expect(overlay).toHaveAttribute('data-draft-points','0');
+  await expect(overlay.locator('[data-drawing-type="rectangle"]')).toHaveCount(1);
+});
