@@ -4,6 +4,7 @@ import {FloatingPortal} from './FloatingPortal';
 import { DrawingToolType } from '../types';
 import {
   Crosshair,
+  MousePointer2,
   GitCommit,
   Brush,
   Type,
@@ -458,12 +459,29 @@ export const LeftDrawingToolbar: React.FC<LeftDrawingToolbarProps> = React.memo(
       <div className="flex flex-col items-center gap-1 w-full relative min-h-0">
         {/* 1. Crosshair / Cursor */}
         {toolbarSlot('crosshair','Crosshair',<React.Fragment>
+        <div className="flex flex-col items-center gap-1">
+
+        <button
+          id="left-tool-cursor"
+          onClick={() => setActiveTool('cursor')}
+          className={`w-[26px] h-[24px] rounded-md flex items-center justify-center transition-colors relative group cursor-pointer ${
+            activeTool === 'cursor'
+              ? 'bg-[#2962ff] text-white shadow-xs'
+              : 'text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#1e222d]'
+          }`}
+          title="Cursor"
+        >
+          <MousePointer2 className="w-3.5 h-3.5" />
+          <div className="absolute left-full ml-2 px-2 py-1 bg-[#1e222d] border border-[#2a2e39] text-[#d1d4dc] text-xs font-medium rounded shadow-xl whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">
+            Cursor
+          </div>
+        </button>
 
         <button
           id="left-tool-crosshair"
           onClick={() => setActiveTool('crosshair')}
           className={`w-[26px] h-[24px] rounded-md flex items-center justify-center transition-colors relative group cursor-pointer ${
-            activeTool === 'crosshair' || activeTool === 'cursor'
+            activeTool === 'crosshair'
               ? 'bg-[#2962ff] text-white shadow-xs'
               : 'text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#1e222d]'
           }`}
@@ -475,7 +493,7 @@ export const LeftDrawingToolbar: React.FC<LeftDrawingToolbarProps> = React.memo(
           </div>
         </button>
 
-
+        </div>
         </React.Fragment>)}
 
                 {/* 2. LINES / CHANNELS / PITCHFORKS TOOLBAR BUTTON & FLYOUT MENU */}
