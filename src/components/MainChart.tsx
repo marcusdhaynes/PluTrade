@@ -89,6 +89,7 @@ interface MainChartProps {
   chartDraftExits?:ChartEntryDrafts;chartDraftTrail?:ChartEntryTrail;chartDraftScope?:string;
   onChartDraftEdit?:(edit:ChartExitEdit)=>string|null;onChartDraftAdvanced?:(kind:'sl'|'tp')=>void;
   onOpenConditionalOrder?: (dep: DependencyContext) => void;
+  onCreatePresetOrder?: (drawing: import('../types').Drawing, action: 'enter_long' | 'enter_short') => void;
   chartHistoryState?:ChartLoadState;
   onRetryChartHistory?:()=>void;
   onChooseChartMarket?:(market:Asset)=>void;
@@ -174,6 +175,7 @@ export const MainChart = React.memo(
       onEditPositionStop,
       onChartExitEdit,chartDraftExits,chartDraftTrail,chartDraftScope,onChartDraftEdit,onChartDraftAdvanced,
       onOpenConditionalOrder,
+      onCreatePresetOrder,
       chartHistoryState='empty',
       onRetryChartHistory,
       onChooseChartMarket,
@@ -1479,6 +1481,7 @@ export const MainChart = React.memo(
           candles={candles}
           priceDigits={asset.digits}
           onOpenConditionalOrder={onOpenConditionalOrder}
+          onCreatePresetOrder={onCreatePresetOrder}
         />
       </div>
     );
