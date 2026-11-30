@@ -3,6 +3,7 @@ import { IChartApi, ISeriesApi } from 'lightweight-charts';
 import { Drawing, DrawingPoint, DrawingToolType, OHLCV, DependencyContext } from '../types';
 import { Trash2, Check, Pencil, Magnet, Zap } from 'lucide-react';
 import {rulerMetrics} from '../services/rulerMetrics';
+import {drawingPriceAt,isDrawingExecutable} from '../services/drawingConditions';
 
 interface DrawingOverlayProps {
   chart: IChartApi | null;
@@ -19,6 +20,7 @@ interface DrawingOverlayProps {
   candles?: OHLCV[];
   priceDigits?:number;
   onOpenConditionalOrder?: (dep: DependencyContext) => void;
+  onCreatePresetOrder?: (drawing: Drawing, action: 'enter_long' | 'enter_short') => void;
 }
 
 interface BendDragState {
@@ -42,6 +44,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
   candles = [],
   priceDigits=2,
   onOpenConditionalOrder,
+  onCreatePresetOrder,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [inProgressPoints, setInProgressPoints] = useState<DrawingPoint[]>([]);
@@ -68,6 +71,17 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
 
   // Adobe Flash / Animate Bendline drag state
   const bendDragRef = useRef<BendDragState | null>(null);
+  const dragRef = useRef<null | {
+    drawingId: string; mode: 'body' | 'point' | 'control'; index?: number;
+    pointerId: number; start: DrawingPoint; orig: Drawing; moved: boolean;
+  }>(null);
+  const longPressRef = useRef<null | {
+    timer: ReturnType<typeof setTimeout>; drawing: Drawing;
+    clientX: number; clientY: number; pointerId: number;
+  }>(null);
+  const cancelLongPress = useCallback(() => {
+    if (longPressRef.current) { clearTimeout(longPressRef.current.timer); longPressRef.current = null; }
+  }, []);
   const [isBending, setIsBending] = useState(false);
   const [hoveredBendInfo, setHoveredBendInfo] = useState<{
     drawingId: string;
@@ -98,6 +112,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
     (e: React.MouseEvent, drawing: Drawing) => {
       e.stopPropagation();
       if(areDrawingsLocked)return;
+      if(drawing.type==='text'){setEditingTextId(drawing.id);setTextInputVal(drawing.text||'');return;}
+      if(!isDrawingExecutable(drawing))return;
       onOpenConditionalOrder?.({
         type: 'drawing',
         drawing,
@@ -185,6 +201,57 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
     [getPointFromCoords]
   );
 
+  // OHLC magnet: snap a point's price to the nearest candle O/H/L/C within 18px.
+  const snapToOHLC = useCallback((point: DrawingPoint): DrawingPoint => {
+    if (!isMagnetMode || candles.length < 1 || !series) return point;
+    let lo = 0, hi = candles.length - 1, best = candles[0];
+    while (lo <= hi) { const mid = (lo + hi) >> 1;
+      if (Math.abs(candles[mid].time - point.time) < Math.abs(best.time - point.time)) best = candles[mid];
+      if (candles[mid].time < point.time) lo = mid + 1; else hi = mid - 1; }
+    const interval = candles.length > 1 ? Math.abs(candles[1].time - candles[0].time) || 60 : 60;
+    if (Math.abs(best.time - point.time) > interval * 1.5) return point;
+    const y = series.priceToCoordinate(point.price); if (y === null) return point;
+    let bestPrice = point.price, bestDist = 18;
+    for (const px of [best.open, best.high, best.low, best.close]) {
+      const cy = series.priceToCoordinate(px); if (cy === null) continue;
+      const d = Math.abs(cy - y); if (d < bestDist) { bestDist = d; bestPrice = px; }
+    }
+    return bestPrice === point.price ? point : { ...point, price: bestPrice };
+  }, [isMagnetMode, candles, series]);
+
+  // Real linear regression of candle closes between two times (TradingView-style).
+  const regressionFor = useCallback((t0: number, t1: number) => {
+    const from = Math.min(t0, t1), to = Math.max(t0, t1);
+    const slice = candles.filter(c => c.time >= from && c.time <= to);
+    if (slice.length < 2) return undefined;
+    const n = slice.length;
+    const mt = slice.reduce((a, c) => a + c.time, 0) / n;
+    const mp = slice.reduce((a, c) => a + c.close, 0) / n;
+    let sxy = 0, sxx = 0;
+    for (const c of slice) { sxy += (c.time - mt) * (c.close - mp); sxx += (c.time - mt) ** 2; }
+    if (sxx === 0) return undefined;
+    const slope = sxy / sxx, intercept = mp - slope * mt;
+    let varSum = 0;
+    for (const c of slice) varSum += (c.close - (intercept + slope * c.time)) ** 2;
+    const sigma = Math.sqrt(varSum / n);
+    return { priceAt: (t: number) => intercept + slope * t, sigma, count: n };
+  }, [candles]);
+
+  // Persist the regression 2-sigma offset so conditional orders can price upper/lower lines.
+  const regressionWrittenRef = useRef<Record<string, number>>({});
+  useEffect(() => {
+    for (const d of drawings) {
+      if (d.type !== 'regression_trend' || d.points.length < 2) continue;
+      const reg = regressionFor(d.points[0].time, d.points[1].time);
+      if (!reg) continue;
+      const offset = 2 * reg.sigma;
+      if (Math.abs((regressionWrittenRef.current[d.id] ?? NaN) - offset) < 1e-9) continue;
+      if (Math.abs((d.channelOffset ?? NaN) - offset) < 1e-9) { regressionWrittenRef.current[d.id] = offset; continue; }
+      regressionWrittenRef.current[d.id] = offset;
+      setDrawings(prev => prev.map(x => x.id === d.id ? { ...x, channelOffset: offset } : x));
+    }
+  }, [drawings, regressionFor, setDrawings]);
+
   // --------------------------------------------------------------------------
   // BENDLINE SNAP ENGINE:
   // "the user can snap the edge of other lines to ANY point on a bendline if it is close enough"
@@ -239,11 +306,70 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
   // --------------------------------------------------------------------------
   // POINTER MOVE & SNAP DETECTION
   // --------------------------------------------------------------------------
+  const startLongPress = (e: React.PointerEvent, drawing: Drawing) => {
+    if (areDrawingsLocked) return;
+    cancelLongPress();
+    const { clientX, clientY, pointerId } = e;
+    const timer = setTimeout(() => {
+      longPressRef.current = null;
+      dragRef.current = null; // a held press opens the menu instead of dragging
+      setSelectedDrawingId(drawing.id);
+      setDrawingContextMenu({ x: clientX, y: clientY, drawing });
+    }, 450);
+    longPressRef.current = { timer, drawing, clientX, clientY, pointerId };
+  };
+  const noteLongPressMove = (e: React.PointerEvent) => {
+    const lp = longPressRef.current; if (!lp) return;
+    if (Math.hypot(e.clientX - lp.clientX, e.clientY - lp.clientY) > 6) cancelLongPress();
+  };
+  const startBodyDrag = (e: React.PointerEvent, drawing: Drawing) => {
+    if (areDrawingsLocked || activeTool !== 'cursor' && activeTool !== 'crosshair') return;
+    if ((e.target as Element).closest?.('[data-anchor]')) return;
+    const start = getPointFromClientXY(e.clientX, e.clientY); if (!start) return;
+    dragRef.current = { drawingId: drawing.id, mode: 'body', pointerId: e.pointerId,
+      start, orig: drawing, moved: false };
+  };
+  const applyDrag = (e: React.PointerEvent): boolean => {
+    const drag = dragRef.current; if (!drag || drag.pointerId !== e.pointerId) return false;
+    const point = getPointFromClientXY(e.clientX, e.clientY); if (!point) return true;
+    const orig = drag.orig;
+    if (drag.mode === 'body') {
+      const dt = point.time - drag.start.time, dp = point.price - drag.start.price;
+      if (!drag.moved && Math.abs(dt) === 0 && Math.abs(dp) === 0) return true;
+      drag.moved = true;
+      const shift = (p: DrawingPoint): DrawingPoint => ({ time: p.time + dt, price: p.price + dp });
+      setDrawings(prev => prev.map(d => d.id !== drag.drawingId ? d : {
+        ...d, points: orig.points.map(shift),
+        controlPoint: orig.controlPoint ? shift(orig.controlPoint) : undefined,
+        channelPoint: orig.channelPoint ? shift(orig.channelPoint) : undefined,
+      }));
+      return true;
+    }
+    const snapped = drag.mode === 'point' ? snapToOHLC(point) : point;
+    setDrawings(prev => prev.map(d => {
+      if (d.id !== drag.drawingId) return d;
+      if (drag.mode === 'control') return { ...d, controlPoint: snapped };
+      const points = orig.points.map((p, i) => i === drag.index ? snapped : p);
+      const patch: Partial<Drawing> = { points };
+      if (drag.index === 2) { patch.channelPoint = snapped;
+        if (points[1]) patch.channelOffset = snapped.price - points[1].price; }
+      if (drag.index !== undefined && orig.channelPoint && drag.index < 2) {
+        // keep stored channelPoint in sync when it mirrors points[2]
+        if (orig.points[2] && orig.channelPoint.time === orig.points[2].time &&
+            orig.channelPoint.price === orig.points[2].price) { /* points[2] unchanged */ }
+      }
+      return { ...d, ...patch };
+    }));
+    return true;
+  };
+
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     const rawX = e.clientX - rect.left;
     const rawY = e.clientY - rect.top;
+    noteLongPressMove(e);
+    if (applyDrag(e)) { setCursorPos({ x: rawX, y: rawY }); return; }
     const endpoint=rulerEndpointDragRef.current;
     if(endpoint&&endpoint.pointerId===e.pointerId){
       const point=getPointFromClientXY(e.clientX,e.clientY);
@@ -314,6 +440,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
   };
 
   const handlePointerUp = (e?:React.PointerEvent) => {
+    cancelLongPress();
+    if (e && dragRef.current && dragRef.current.pointerId === e.pointerId) dragRef.current = null;
     if(rulerEndpointDragRef.current&&(!e||e.pointerId===rulerEndpointDragRef.current.pointerId)){
       rulerEndpointDragRef.current=null;
       return;
@@ -408,6 +536,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
       effectivePoint = getPointFromClientXY(e.clientX, e.clientY);
     }
     if (!effectivePoint) return;
+    if (!activeSnap) effectivePoint = snapToOHLC(effectivePoint);
 
     // 1. ONE-POINT TOOLS: horizontal, horizontal_ray, vertical, crossline, text
     if (activeTool === 'horizontal') {
@@ -622,6 +751,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={e=>{if(rulerDragRef.current)return;handlePointerUp(e);}}
+      onContextMenu={e=>{if(inProgressPoints.length){e.preventDefault();setInProgressPoints([]);}}}
     >
       <svg className={`w-full h-full pointer-events-none overflow-visible ${areDrawingsLocked?"[&_*]:!pointer-events-none":""}`}>
         {/* SVG Defs for markers & gradients */}
@@ -1088,13 +1218,18 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
             );
           }
 
-          // 12. REGRESSION TREND
+          // 12. REGRESSION TREND (real linear regression over candles in range)
           if (drawing.type === 'regression_trend' && drawing.points.length >= 2) {
-            const p0 = getCoordinates(drawing.points[0]);
-            const p1 = getCoordinates(drawing.points[1]);
+            const reg = regressionFor(drawing.points[0].time, drawing.points[1].time);
+            const rp0 = reg ? { time: drawing.points[0].time, price: reg.priceAt(drawing.points[0].time) } : drawing.points[0];
+            const rp1 = reg ? { time: drawing.points[1].time, price: reg.priceAt(drawing.points[1].time) } : drawing.points[1];
+            const p0 = getCoordinates(rp0);
+            const p1 = getCoordinates(rp1);
             if (!p0 || !p1) return null;
 
-            const channelHeight = 36;
+            const channelHeight = reg && series
+              ? Math.abs((series.priceToCoordinate(rp0.price + 2 * reg.sigma) ?? p0.y) - p0.y)
+              : 36;
 
             return (
               <g
@@ -1407,11 +1542,48 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               onClick={(e) => handleDrawingClick(e, drawing)}
               onDoubleClick={(e) => handleDrawingDoubleClick(e, drawing)}
               onContextMenu={(e) => handleDrawingContextMenu(e, drawing)}
+              onPointerDown={(e) => { startLongPress(e, drawing); startBodyDrag(e, drawing); }}
+              onPointerUp={() => cancelLongPress()}
+              onPointerLeave={() => cancelLongPress()}
             >
               {content}
             </g>
           );
         })}
+
+        {/* Anchor handles for the selected drawing: drag to reshape */}
+        {selectedDrawingId && !areDrawingsLocked && (() => {
+          const sel = drawings.find(d => d.id === selectedDrawingId);
+          if (!sel) return null;
+          const handles: React.ReactNode[] = [];
+          sel.points.forEach((pt, i) => {
+            const c = getCoordinates(pt); if (!c) return;
+            handles.push(
+              <g key={'pt' + i} data-anchor="point" className="pointer-events-auto cursor-grab touch-none"
+                onPointerDown={e => { e.stopPropagation(); e.preventDefault(); cancelLongPress();
+                  const start = getPointFromClientXY(e.clientX, e.clientY); if (!start) return;
+                  dragRef.current = { drawingId: sel.id, mode: 'point', index: i,
+                    pointerId: e.pointerId, start, orig: sel, moved: true };
+                  try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch {} }}>
+                <circle cx={c.x} cy={c.y} r={11} fill="transparent" />
+                <circle cx={c.x} cy={c.y} r={5} fill="#fff" stroke={sel.color || '#2962ff'} strokeWidth={2} />
+              </g>);
+          });
+          if (sel.type === 'bendline' && sel.controlPoint) {
+            const c = getCoordinates(sel.controlPoint);
+            if (c) handles.push(
+              <g key="ctrl" data-anchor="control" className="pointer-events-auto cursor-grab touch-none"
+                onPointerDown={e => { e.stopPropagation(); e.preventDefault(); cancelLongPress();
+                  const start = getPointFromClientXY(e.clientX, e.clientY); if (!start) return;
+                  dragRef.current = { drawingId: sel.id, mode: 'control',
+                    pointerId: e.pointerId, start, orig: sel, moved: true };
+                  try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch {} }}>
+                <circle cx={c.x} cy={c.y} r={11} fill="transparent" />
+                <circle cx={c.x} cy={c.y} r={5} fill="#089981" stroke="#fff" strokeWidth={2} />
+              </g>);
+          }
+          return <g>{handles}</g>;
+        })()}
 
         {/* ---------------------------------------------------------------- */}
         {/* LIVE PREVIEW WHILE DRAWING IN PROGRESS                           */}
@@ -1434,6 +1606,11 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   'regression_trend',
                 ].includes(activeTool)
               ) {
+                const curPt = getPointFromCoords(cursorPos.x, cursorPos.y);
+                const dPrice = curPt ? curPt.price - inProgressPoints[0].price : 0;
+                const pct = curPt && inProgressPoints[0].price !== 0
+                  ? (dPrice / inProgressPoints[0].price * 100).toFixed(2) : '0.00';
+                const ang = (-Math.atan2(cursorPos.y - p0.y, cursorPos.x - p0.x) * 180 / Math.PI).toFixed(1);
                 return (
                   <g>
                     <line
@@ -1447,6 +1624,16 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                     />
                     <circle cx={p0.x} cy={p0.y} r={4} fill={currentColor} />
                     <circle cx={cursorPos.x} cy={cursorPos.y} r={4} fill={currentColor} />
+                    {activeTool === 'info_line' && curPt && (
+                      <text x={(p0.x + cursorPos.x) / 2} y={(p0.y + cursorPos.y) / 2 - 10}
+                        fill="#d1d4dc" fontSize="10" fontFamily="monospace" textAnchor="middle">
+                        {dPrice >= 0 ? '+' : ''}{dPrice.toFixed(priceDigits)} ({pct}%)
+                      </text>
+                    )}
+                    {activeTool === 'trend_angle' && (
+                      <text x={p0.x + 44} y={p0.y - 8} fill="#d1d4dc" fontSize="10"
+                        fontFamily="monospace" textAnchor="middle">{ang}°</text>
+                    )}
                   </g>
                 );
               }
@@ -1469,10 +1656,22 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               if (inProgressPoints.length === 2) {
                 const p1 = getCoordinates(inProgressPoints[1]);
                 if (!p1) return null;
+                const isChannelTool = ['parallel_channel', 'flat_top_bottom', 'disjoint_channel'].includes(activeTool);
+                const isForkTool = ['pitchfork', 'schiff_pitchfork', 'modified_schiff_pitchfork', 'inside_pitchfork'].includes(activeTool);
                 return (
                   <g>
                     <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={currentColor} strokeWidth={2} />
                     <line x1={p1.x} y1={p1.y} x2={cursorPos.x} y2={cursorPos.y} stroke={currentColor} strokeWidth={1.5} strokeDasharray="3 3" />
+                    {isChannelTool && (
+                      <line x1={p0.x + (cursorPos.x - p1.x)} y1={p0.y + (cursorPos.y - p1.y)}
+                        x2={cursorPos.x} y2={cursorPos.y} stroke={currentColor} strokeWidth={1.5} strokeDasharray="3 3" />
+                    )}
+                    {isForkTool && (
+                      <line x1={p0.x} y1={p0.y} x2={(p1.x + cursorPos.x) / 2} y2={(p1.y + cursorPos.y) / 2}
+                        stroke={currentColor} strokeWidth={1.5} strokeDasharray="3 3" />
+                    )}
+                    <circle cx={p0.x} cy={p0.y} r={4} fill={currentColor} />
+                    <circle cx={p1.x} cy={p1.y} r={4} fill={currentColor} />
                   </g>
                 );
               }
@@ -1505,18 +1704,25 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                 );
               }
 
-              // Fibonacci
+              // Fibonacci: live level preview
               if (activeTool === 'fibonacci') {
+                const cur = getPointFromCoords(cursorPos.x, cursorPos.y);
+                const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
                 return (
-                  <line
-                    x1={p0.x}
-                    y1={p0.y}
-                    x2={cursorPos.x}
-                    y2={cursorPos.y}
-                    stroke={currentColor}
-                    strokeWidth={1.5}
-                    strokeDasharray="2 2"
-                  />
+                  <g>
+                    <line x1={p0.x} y1={p0.y} x2={cursorPos.x} y2={cursorPos.y}
+                      stroke={currentColor} strokeWidth={1.5} strokeDasharray="2 2" />
+                    {cur && levels.map(lvl => {
+                      const price = inProgressPoints[0].price + (cur.price - inProgressPoints[0].price) * lvl;
+                      const y = p0.y + (cursorPos.y - p0.y) * lvl;
+                      return <g key={lvl}>
+                        <line x1={Math.min(p0.x, cursorPos.x)} y1={y} x2={Math.max(p0.x, cursorPos.x)} y2={y}
+                          stroke={currentColor} strokeWidth={1} strokeDasharray="3 2" opacity={0.8} />
+                        <text x={Math.min(p0.x, cursorPos.x) + 4} y={y - 3} fill={currentColor}
+                          fontSize="10" fontFamily="monospace">{lvl} ({price.toFixed(priceDigits)})</text>
+                      </g>;
+                    })}
+                  </g>
                 );
               }
 
@@ -1657,11 +1863,14 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               {drawingContextMenu.drawing.label ? `(${drawingContextMenu.drawing.label})` : ''}
             </span>
             <span className="text-[9px] text-[#2962ff] font-mono">
-              ${(drawingContextMenu.drawing.points[0]?.price || 0).toFixed(2)}
+              ${((() => { const live = drawingPriceAt(drawingContextMenu.drawing, Date.now() / 1000, 'crosses_either');
+                return live ?? drawingContextMenu.drawing.points[0]?.price ?? 0; })()).toFixed(2)}
             </span>
           </div>
 
+          {isDrawingExecutable(drawingContextMenu.drawing) ? (<>
           <button
+            id="drawing-menu-create-conditional"
             onClick={() => {
               const d = drawingContextMenu.drawing;
               setDrawingContextMenu(null);
@@ -1676,9 +1885,57 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
             className="w-full px-3 py-2 text-left hover:bg-[#2962ff] hover:text-white transition flex items-center gap-2 font-semibold"
           >
             <Zap className="w-3.5 h-3.5 text-[#00ffa3]" />
-            <span>Create Conditional Order on Drawing</span>
+            <span>Create Conditional Order…</span>
           </button>
 
+          <button
+            id="drawing-menu-preset-long"
+            onClick={() => { const d = drawingContextMenu.drawing; setDrawingContextMenu(null); onCreatePresetOrder?.(d, 'enter_long'); }}
+            className="w-full px-3 py-2 text-left hover:bg-[#089981] hover:text-white transition flex items-center gap-2 font-semibold text-[#089981]"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>⚡ If crossed → Enter Long 99% equity · SL 2% · TP 3%</span>
+          </button>
+          <button
+            id="drawing-menu-preset-short"
+            onClick={() => { const d = drawingContextMenu.drawing; setDrawingContextMenu(null); onCreatePresetOrder?.(d, 'enter_short'); }}
+            className="w-full px-3 py-2 text-left hover:bg-[#f23645] hover:text-white transition flex items-center gap-2 font-semibold text-[#f23645]"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>⚡ If crossed → Enter Short 99% equity · SL 2% · TP 3%</span>
+          </button>
+          </>) : (
+            <div className="px-3 py-2 text-[11px] text-[#787b86]">
+              Conditional orders aren’t supported for {drawingContextMenu.drawing.type.replace(/_/g, ' ')} — it has no executable price line.
+            </div>
+          )}
+
+          <button
+            id="drawing-menu-edit-style"
+            onClick={() => { setSelectedDrawingId(drawingContextMenu.drawing.id); setStyleEditorOpen(true); setDrawingContextMenu(null); }}
+            className="w-full px-3 py-2 text-left hover:bg-[#2a2e39] transition flex items-center gap-2"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span>Edit style</span>
+          </button>
+          <button
+            id="drawing-menu-duplicate"
+            onClick={() => {
+              const d = drawingContextMenu.drawing;
+              const copy: Drawing = { ...d, id: 'draw-' + Date.now(),
+                points: d.points.map(pt => ({ ...pt })),
+                controlPoint: d.controlPoint ? { ...d.controlPoint } : undefined,
+                channelPoint: d.channelPoint ? { ...d.channelPoint } : undefined,
+                label: d.label ? d.label + ' copy' : undefined };
+              setDrawings(prev => [...prev, copy]);
+              setSelectedDrawingId(copy.id);
+              setDrawingContextMenu(null);
+            }}
+            className="w-full px-3 py-2 text-left hover:bg-[#2a2e39] transition flex items-center gap-2"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>Duplicate drawing</span>
+          </button>
           <button
             onClick={() => {
               setDrawings((prev) => prev.filter((d) => d.id !== drawingContextMenu.drawing.id));
