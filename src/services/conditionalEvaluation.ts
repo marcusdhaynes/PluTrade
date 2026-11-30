@@ -45,7 +45,7 @@ export function ruleConditionMet(cond:SingleCondition,market:Asset,previous:numb
   if(cond.dependencyType==='drawing'){
     const d=drawings.find(d=>d.id===cond.dependencyId);
     return !!d&&drawingConditionMet(d,cond.operator,market.price,previous,
-      (market.quoteUpdatedAt||Date.now())/1000,previousAt===undefined?undefined:previousAt/1000);
+      (market.quoteUpdatedAt||Date.now())/1000,previousAt===undefined?undefined:previousAt/1000,cond.drawingLine);
   }
   if(cond.dependencyType!=='price'||
     !Number.isFinite(threshold)||!Number.isFinite(market.price)||threshold!<=0)return false;

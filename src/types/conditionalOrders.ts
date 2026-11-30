@@ -42,6 +42,8 @@ export interface SingleCondition {
   dependencyId?: string;
   dependencyLabel: string;
   operator: ComparisonOperator;
+  /** Selected line of a multi-line drawing dependency (see drawingLines); undefined = the drawing's default line. */
+  drawingLine?: string;
   thresholdValue?: number;
   secondaryValue?: number;
 }
