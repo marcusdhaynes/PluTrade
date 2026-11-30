@@ -70,6 +70,7 @@ interface MultiChartWorkspaceProps {
   splitSizes?: number[];
   onUpdateSplitSizes?: (splits: number[]) => void;
   onOpenConditionalOrder?: (dep: DependencyContext) => void;
+  onCreatePresetOrder?: (drawing: import('../../types').Drawing, action: 'enter_long' | 'enter_short') => void;
 }
 
 type CustomDragHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -216,6 +217,7 @@ export const MultiChartWorkspace = forwardRef<MainChartRef, MultiChartWorkspaceP
       splitSizes,
       onUpdateSplitSizes,
       onOpenConditionalOrder,
+      onCreatePresetOrder,
     },
     ref
   ) => {
@@ -755,6 +757,7 @@ export const MultiChartWorkspace = forwardRef<MainChartRef, MultiChartWorkspaceP
               onChartDraftEdit={marketIdentity(winAsset)===marketIdentity(activeAsset)?onChartDraftEdit:undefined}
               onChartDraftAdvanced={marketIdentity(winAsset)===marketIdentity(activeAsset)?onChartDraftAdvanced:undefined}
               onOpenConditionalOrder={onOpenConditionalOrder}
+              onCreatePresetOrder={onCreatePresetOrder}
             />
           </div>
         </div>
