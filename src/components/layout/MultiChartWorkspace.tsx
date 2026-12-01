@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle, useMemo } from 'react';
 import type {PaperFill} from '../../services/paperTrading';
-import {marketFillMarkers,type TradeMarkerSettings} from '../../services/tradeMarkers';
+import {indexMarketFillMarkers,type TradeMarkerSettings} from '../../services/tradeMarkers';
 import type {CustomInterval} from '../../services/customChartIntervals';
 import type {ChartExitEdit,ChartEntryTrail,ChartEntryDrafts} from '../../services/chartExitEditing';
 import {
@@ -646,7 +646,7 @@ export const MultiChartWorkspace = forwardRef<MainChartRef, MultiChartWorkspaceP
     };
 
     // Compute markers once per actual fill/catalog change, rather than per quote repaint.
-    const markerIndex=useMemo(()=>new Map(allAssets.map(a=>[marketIdentity(a),marketFillMarkers(paperFills||[],openPositions||[],allAssets,a)])),[paperFills,openPositions,allAssets]);
+    const markerIndex=useMemo(()=>indexMarketFillMarkers(paperFills||[],openPositions||[],allAssets),[paperFills,openPositions,allAssets]);
     // Render a single window's chart
     const renderWindowChart = (winIndex: number) => {
       const win = windowStates[winIndex] || {

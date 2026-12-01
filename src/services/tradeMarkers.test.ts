@@ -21,3 +21,5 @@ assert.equal(visibleCandleMarkers(marks,[],'1m').length,0);
 assert.equal(DEFAULT_TRADE_MARKERS.size,4);
 assert.deepEqual(normalizeTradeMarkers({enabled:false,entryColor:'bad',size:100,stroke:-1,opacity:2}),{...DEFAULT_TRADE_MARKERS,enabled:false,size:10,stroke:.5});
 console.log('Trade markers: exact fill kinds, partial exits, venue isolation, missing candles and bounded settings passed.');
+
+assert.equal(visibleCandleMarkers(marks,[{...bars[0],time:Math.floor(base/120)*120},{...bars[2],time:Math.floor(base/120)*120+120}],'1m',{count:2,unit:'minutes'}).length,3);

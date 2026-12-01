@@ -29,19 +29,32 @@ export function loadTradeMarkers():TradeMarkerSettings{
   catch{return {...DEFAULT_TRADE_MARKERS};}
 }
 export interface ChartFillMarker {id:string;kind:'entry'|'exit';time:number;price:number;timestamp:number}
-export function marketFillMarkers(fills:readonly PaperFill[],positions:readonly PaperPosition[],catalog:readonly Asset[],market:Asset):ChartFillMarker[]{
-  const key=marketIdentity(market);
+export function indexMarketFillMarkers(fills:readonly PaperFill[],positions:readonly PaperPosition[],catalog:readonly Asset[]):Map<string,ChartFillMarker[]>{
   const positionKeys=new Map(positions.map(p=>[p.id,marketIdentity(p)]));
-  const legacyKeys=new Set(catalog.filter(a=>a.symbol===market.symbol&&(a.source||a.exchange)===(market.source||market.exchange)).map(marketIdentity));
-  // Never place an unbound historic fill on the wrong venue, contract or DEX pool.
-  return fills.flatMap(f=>{
-    if(f.symbol!==market.symbol||f.exchange!==(market.source||market.exchange))return [];
-    const bound=f.marketKey||positionKeys.get(f.positionId);
-    if(bound?bound!==key:legacyKeys.size!==1||!legacyKeys.has(key))return [];
+  const index=new Map<string,ChartFillMarker[]>();
+  if(!fills.length)return index;
+  const legacyKeys=new Map<string,Set<string>>();
+  const venueKey=(symbol:string,exchange:string)=>JSON.stringify([symbol,exchange]);
+  for(const asset of catalog){
+    const venue=venueKey(asset.symbol,asset.source||asset.exchange);
+    let keys=legacyKeys.get(venue);if(!keys){keys=new Set();legacyKeys.set(venue,keys);}
+    keys.add(marketIdentity(asset));
+  }
+  // Classify fills once, by immutable market identity. Never guess ambiguous history.
+  for(const f of fills){
+    const venue=venueKey(f.symbol,f.exchange),candidates=legacyKeys.get(venue);
+    const key=f.marketKey||positionKeys.get(f.positionId)||(candidates?.size===1?[...candidates][0]:undefined);
+    if(!key||!key.startsWith(f.symbol+'|'+f.exchange+'|'))continue;
     const kind=f.fillKind??(/^Open\b/i.test(f.note)?'entry':/^(Partial close|Close)\b/i.test(f.note)?'exit':undefined);
-    if((kind!=='entry'&&kind!=='exit')||!Number.isFinite(f.price)||f.price<=0||!Number.isFinite(f.timestamp)||f.timestamp<=0)return [];
-    return [{id:f.id,kind,time:Math.floor(f.timestamp/1000),price:f.price,timestamp:f.timestamp}];
-  }).sort((a,b)=>a.time-b.time);
+    if((kind!=='entry'&&kind!=='exit')||!Number.isFinite(f.price)||f.price<=0||!Number.isFinite(f.timestamp)||f.timestamp<=0)continue;
+    let list=index.get(key);if(!list){list=[];index.set(key,list);}
+    list.push({id:f.id,kind,time:Math.floor(f.timestamp/1000),price:f.price,timestamp:f.timestamp});
+  }
+  for(const list of index.values())list.sort((a,b)=>a.time-b.time);
+  return index;
+}
+export function marketFillMarkers(fills:readonly PaperFill[],positions:readonly PaperPosition[],catalog:readonly Asset[],market:Asset):ChartFillMarker[]{
+  return indexMarketFillMarkers(fills,positions,catalog).get(marketIdentity(market))||[];
 }
 export function visibleCandleMarkers(markers:readonly ChartFillMarker[],candles:readonly OHLCV[],tf:Timeframe,custom?:CustomInterval|null):ChartFillMarker[]{
   if(!candles.length||!markers.length)return [];
