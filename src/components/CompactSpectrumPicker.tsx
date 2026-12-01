@@ -44,7 +44,7 @@ export function CompactSpectrumPicker({value,onChange,label='Drawing color'}:{va
     <div data-spectrum="sv" role="slider" tabIndex={0} aria-label={label+' saturation and brightness'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.s*100)} aria-valuetext={Math.round(hsv.s*100)+'% saturation, '+Math.round(hsv.v*100)+'% brightness'}
       className="relative h-[52px] w-full touch-none cursor-crosshair rounded-[3px] border border-[#526079] outline-none focus-visible:ring-1 focus-visible:ring-[#83aaff]"
       style={{background:'linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl('+hsv.h+',100%,50%))'}}
-      {...handlers('sv')} onKeyDown={e=>{const step=e.shiftKey?.1:.02;const p:Partial<HSV>={};if(e.key==='ArrowLeft')p.s=clamp(hsv.s-step);else if(e.key==='ArrowRight')p.s=clamp(hsv.s+step);else if(e.key==='ArrowUp')p.v=clamp(hsv.v+step);else if(e.key==='ArrowDown')p.v=clamp(hsv.v-step);else return;e.preventDefault();e.stopPropagation();change(p);}}>
+      {...handlers('sv')} onKeyDown={e=>{const step=e.shiftKey ? .1 : .02;const p:Partial<HSV>={};if(e.key==='ArrowLeft')p.s=clamp(hsv.s-step);else if(e.key==='ArrowRight')p.s=clamp(hsv.s+step);else if(e.key==='ArrowUp')p.v=clamp(hsv.v+step);else if(e.key==='ArrowDown')p.v=clamp(hsv.v-step);else return;e.preventDefault();e.stopPropagation();change(p);}}>
       <span className="pointer-events-none absolute h-[8px] w-[8px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white shadow-[0_0_0_1px_#000]" style={{left:(hsv.s*100)+'%',top:((1-hsv.v)*100)+'%'}}/>
     </div>
     <div data-spectrum="hue" role="slider" tabIndex={0} aria-label={label+' hue'} aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.floor(hsv.h)}

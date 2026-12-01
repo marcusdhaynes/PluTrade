@@ -108,8 +108,14 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
       window.removeEventListener('pointercancel',up);};
   },[cancelLongPress]);
   useEffect(()=>{setColorPickerOpen(false);},[selectedDrawingId]);
+  useEffect(()=>{
+    if(!colorPickerOpen)return;
+    const dismiss=(e:PointerEvent)=>{if(e.target instanceof Element&&!e.target.closest('#drawing-selected-bar'))setColorPickerOpen(false);};
+    window.addEventListener('pointerdown',dismiss,true);
+    return ()=>window.removeEventListener('pointerdown',dismiss,true);
+  },[colorPickerOpen]);
   useEffect(()=>{if(activeTool!=='cursor'&&activeTool!=='crosshair'){setSelectedDrawingId(null);setColorPickerOpen(false);setDrawingSettingsId(null);}},[activeTool]);
-  useEffect(()=>{if(areDrawingsLocked){setSelectedDrawingId(null);setDrawingContextMenu(null);setHoveredBendInfo(null);bendDragRef.current=null;setIsBending(false);}},[areDrawingsLocked]);
+  useEffect(()=>{if(areDrawingsLocked){setDrawingSettingsId(null);setSelectedDrawingId(null);setDrawingContextMenu(null);setHoveredBendInfo(null);bendDragRef.current=null;setIsBending(false);}},[areDrawingsLocked]);
 
   // Close drawing context menu on global click
   useEffect(() => {
@@ -764,6 +770,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
 
       if (e.key === 'Escape') {
         setDrawingContextMenu(null);
+        setDrawingSettingsId(null);setColorPickerOpen(false);
         setInProgressPoints([]);
         rulerDragRef.current=null;dragRef.current=null;
         setActiveTool('cursor');
@@ -1156,7 +1163,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                 <path
                   d={pathD}
                   fill="none"
-                  stroke={stroke} strokeDasharray={dash}
+                  stroke={stroke} strokeDasharray={dash} strokeLinecap={cap}
                   strokeWidth={width}
                   strokeLinecap={cap??"round"}
                 />
@@ -1528,6 +1535,17 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
             return null;
           };
 
+          const withLineHitAreas=(node:React.ReactNode):React.ReactNode=>{
+            if(!React.isValidElement(node))return node;
+            const el=node as React.ReactElement<any>,props=el.props;
+            if((el.type==='line'||el.type==='path')&&props.stroke===stroke){
+              return <React.Fragment key={el.key??undefined}>{el}
+                {React.cloneElement(el,{stroke:'transparent',strokeDasharray:'none',strokeWidth:Math.max(10,width),fill:'none',
+                  pointerEvents:'stroke',className:'pointer-events-auto', 'aria-hidden':true,'data-drawing-hit-area':'true'})}
+              </React.Fragment>;
+            }
+            return props.children?React.cloneElement(el,{},React.Children.map(props.children,withLineHitAreas)):el;
+          };
           const content = renderDrawingContent();
           if (!content) return null;
 
@@ -1543,7 +1561,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               onPointerUp={() => cancelLongPress()}
               onPointerLeave={() => cancelLongPress()}
             >
-              {content}
+              {withLineHitAreas(content)}
             </g>
           );
         })}
@@ -1750,7 +1768,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         if(!points.length)return null;
         const canvasW=chart?.timeScale().width()||containerRef.current?.clientWidth||320;
         const canvasH=chart?.panes()[0]?.getHeight()||containerRef.current?.clientHeight||240;
-        const barWidth=158;
+        const barWidth=162;
         const left=Math.max(2,Math.min(canvasW-barWidth-2,Math.max(...points.map(p=>p.x))+5));
         const y=Math.min(...points.map(p=>p.y));
         const top=Math.max(2,Math.min(canvasH-26,y>=30?y-28:y+9));

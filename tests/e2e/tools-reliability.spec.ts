@@ -1,5 +1,14 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type Page,type Locator} from '@playwright/test';
 import {isolateExternalFeeds} from './market-fixtures';
+
+async function selectDrawingLine(page:Page,line:Locator,count=1){
+  const pt=await line.evaluate(el=>{
+    const l=el as SVGLineElement,m=l.getScreenCTM()!;
+    const x=(l.x1.baseVal.value+l.x2.baseVal.value)/2,y=(l.y1.baseVal.value+l.y2.baseVal.value)/2;
+    return {x:m.a*x+m.c*y+m.e,y:m.b*x+m.d*y+m.f};
+  });
+  await page.mouse.click(pt.x,pt.y,{clickCount:count});
+}
 
 test.beforeEach(async({page})=>{
   await isolateExternalFeeds(page);
@@ -57,7 +66,7 @@ test('drawings stay active when enabled, locking blocks deletion, and zoom/favor
   await expect(overlay).toBeVisible();
   await overlay.click({position:{x:210,y:160}});
   await overlay.click({position:{x:300,y:200}});
-  await expect(page.locator('#drawing-selected-bar')).toBeVisible();
+  await expect(page.locator('#drawing-selected-bar')).toHaveCount(0);
   await expect(page.locator('#left-tool-line-group')).toHaveClass(/bg-\[#2962ff\]/);
   await tools.getByTitle('Lock All Drawings').click();
   await expect(tools.getByTitle('Unlock All Drawings')).toHaveAttribute('aria-pressed','true');
@@ -169,6 +178,9 @@ test('drawing Delete and Alt shortcuts do not steal keystrokes from symbol searc
   const overlay=page.locator('#tradingview-drawing-overlay');
   await overlay.click({position:{x:210,y:160}});
   await overlay.click({position:{x:300,y:200}});
+  await expect(page.locator('#drawing-selected-bar')).toHaveCount(0);
+  const line=overlay.locator('[data-drawing-type="trendline"] line').first();
+  await selectDrawingLine(page,line);
   await expect(page.locator('#drawing-selected-bar')).toBeVisible();
   await page.locator('#chart-top-legend-header')
     .getByRole('button',{name:'Change chart symbol'}).click();
@@ -215,9 +227,9 @@ test('starred drawing shortcuts stay visible; redundant favorites button is gone
   await expect(flyout).toHaveCount(0);
 
   await page.locator('#color-picker-trigger-btn').click();
-  await expect(page.locator('#color-picker-trigger-btn').locator('xpath=following-sibling::div')).toBeVisible();
+  await expect(page.locator('#drawing-color-menu')).toBeVisible();
   await page.locator('#chart-timeframe-bar').dispatchEvent('pointerdown',{pointerType:'touch',bubbles:true});
-  await expect(page.locator('#color-picker-trigger-btn').locator('xpath=following-sibling::div')).toHaveCount(0);
+  await expect(page.locator('#drawing-color-menu')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -267,15 +279,37 @@ test('drawing dash edits do not reload market history or move the geometry',asyn
   await overlay.click({position:{x:300,y:200}});
   const line=overlay.locator('[data-drawing-type="trendline"] line').first();
   await expect(line).toBeVisible();
-  await page.getByRole('button',{name:'Edit selected drawing'}).click();
-  const dashed=page.getByLabel('Dashed drawing line');
+  await expect(page.locator('#drawing-selected-bar')).toHaveCount(0);
+  await selectDrawingLine(page,line);
+  const bar=page.locator('#drawing-selected-bar');
+  await expect(bar).toBeVisible();
+  const dashed=bar.getByRole('button',{name:'Dashed drawing line'});
   const geometry=await line.evaluate(el=>['x1','y1','x2','y2'].map(k=>el.getAttribute(k)));
   const before=historyRequests;
-  await dashed.check();
+  await dashed.click();
   await expect(line).toHaveAttribute('stroke-dasharray','5 4');
-  await dashed.uncheck();
+  await bar.getByLabel('Drawing line width').selectOption('2.5');
+  await expect(line).toHaveAttribute('stroke-width','2.5');
+  await bar.getByRole('button',{name:'Square dotted drawing line'}).click();
+  await expect(line).toHaveAttribute('stroke-dasharray','2.5 5');
+  await expect(line).toHaveAttribute('stroke-linecap','butt');
+  await bar.getByRole('button',{name:'Solid drawing line'}).click();
   await expect(line).toHaveAttribute('stroke-dasharray','none');
+  await bar.getByRole('button',{name:'Drawing color',exact:true}).click();
+  const picker=bar.getByRole('dialog',{name:'Drawing color spectrum'});
+  await expect(picker).toBeVisible();
+  await picker.getByLabel('Drawing color hex').fill('#a148f2');
+  await expect(line).toHaveAttribute('stroke','#a148f2');
+  await bar.getByRole('button',{name:'Drawing color',exact:true}).click();
+  await expect(picker).toHaveCount(0);
   await expect.poll(()=>line.evaluate(el=>['x1','y1','x2','y2'].map(k=>el.getAttribute(k)))).toEqual(geometry);
   expect(historyRequests).toBe(before);
   await expect(page.locator('#chart-data-recovery')).toHaveCount(0);
+  await bar.getByRole('button',{name:'Drawing settings'}).click();
+  const program=page.locator('#conditional-order-builder-modal');
+  await expect(program).toBeVisible();
+  await program.getByRole('button',{name:'Close drawing program'}).click();
+  await expect(program).toHaveCount(0);
+  await selectDrawingLine(page,line,2);
+  await expect(program).toBeVisible();
 });
