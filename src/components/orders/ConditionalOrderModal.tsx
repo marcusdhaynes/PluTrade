@@ -83,6 +83,17 @@ export const ConditionalOrderModal: React.FC<ConditionalOrderModalProps> = ({
   const [notes, setNotes] = useState('');
   const executableDrawings=drawings.filter(isDrawingExecutable);
 
+  // Only drawing-launched editors dismiss on outside press. Explicit order
+  // management dialogs retain their existing review/cancel workflow.
+  useEffect(()=>{
+    if(!isOpen||initialDependency?.type!=='drawing'||orderToEdit)return;
+    const dismiss=(event:PointerEvent)=>{
+      if(event.target instanceof Element&&!event.target.closest('#conditional-order-builder-modal'))onClose();
+    };
+    window.addEventListener('pointerdown',dismiss,true);
+    return ()=>window.removeEventListener('pointerdown',dismiss,true);
+  },[isOpen,initialDependency,orderToEdit,onClose]);
+
   // Pre-fill or initialize whenever modal opens or dependency changes
   useEffect(() => {
     if (!isOpen) return;
