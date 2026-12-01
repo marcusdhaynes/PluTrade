@@ -6,7 +6,7 @@ import { Calendar, RotateCcw, Settings } from 'lucide-react';
 import type {Asset,Timeframe} from '../types';
 import type {CustomInterval} from '../services/customChartIntervals';
 import {TimeframeBar} from './TimeframeBar';
-import {DEFAULT_TRADE_MARKERS,type TradeMarkerSettings} from '../services/tradeMarkers';
+import {DEFAULT_TRADE_MARKERS,tradeMarkerGeometry,type TradeMarkerSettings} from '../services/tradeMarkers';
 import {FloatingPortal} from './FloatingPortal';
 
 interface BottomToolbarProps {
@@ -165,7 +165,7 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
             Show Current Price Label
           </label>
         </div>
-        <details className="border-t border-[#3e4a61] pt-1.5" id="trade-marker-settings">
+        <details open className="border-t border-[#3e4a61] pt-1.5" id="trade-marker-settings">
           <summary className="cursor-pointer text-[11px] font-semibold">Trade Markers</summary>
           <div className="space-y-1 pt-1.5 text-[10px]">
             {([['enabled','Show trade markers'],['entries','Show entries'],['exits','Show exits']] as const).map(([key,label])=>
@@ -179,7 +179,25 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
                 {label}<input type="color" aria-label={label} value={tradeMarkerSettings[key]}
                   className="h-5 w-9 cursor-pointer" onChange={e=>onTradeMarkerSettings?.({...tradeMarkerSettings,[key]:e.target.value})}/>
               </label>)}
-            {([['size','Diameter',2,10,1],['stroke','Outline',.5,2,.25],['opacity','Opacity',.1,1,.05]] as const).map(([key,label,min,max,step])=>
+            {(['entry','exit'] as const).map(kind=>{
+              const key=kind==='entry'?'entrySize':'exitSize';
+              const color=kind==='entry'?tradeMarkerSettings.entryColor:tradeMarkerSettings.exitColor;
+              const size=tradeMarkerSettings[key];
+              const {outline}=tradeMarkerGeometry(size,tradeMarkerSettings.stroke);
+              const label=kind==='entry'?'Entry dot size':'Exit dot size';
+              return <label key={key} className="flex items-center gap-1.5">
+                <span className="w-[70px] shrink-0">{label}</span>
+                <input id={'trade-marker-'+kind+'-size'} type="range" aria-label={label}
+                  min={2} max={10} step={0.5} value={size}
+                  className="min-w-0 flex-1" style={{accentColor:color}}
+                  onChange={e=>onTradeMarkerSettings?.({...tradeMarkerSettings,[key]:Number(e.target.value)})}/>
+                <span className="w-9 text-right tabular-nums">{size}px</span>
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
+                  <span style={{boxSizing:'border-box',width:size,height:size,border:outline+'px solid '+color,borderRadius:'50%',opacity:tradeMarkerSettings.opacity}}/>
+                </span>
+              </label>;
+            })}
+            {([['stroke','Outline',.5,2,.25],['opacity','Opacity',.1,1,.05]] as const).map(([key,label,min,max,step])=>
               <label key={key} className="flex items-center gap-1">
                 <span className="w-12">{label}</span>
                 <input type="range" aria-label={'Trade marker '+label.toLowerCase()} min={min} max={max} step={step}
@@ -188,7 +206,11 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
               </label>)}
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5" aria-hidden="true">
-                {(['entryColor','exitColor'] as const).map(key=><span key={key} style={{width:tradeMarkerSettings.size,height:tradeMarkerSettings.size,border:tradeMarkerSettings.stroke+'px solid '+tradeMarkerSettings[key],borderRadius:'50%',opacity:tradeMarkerSettings.opacity}}/>)}
+                {(['entry','exit'] as const).map(kind=>{
+                  const size=kind==='entry'?tradeMarkerSettings.entrySize:tradeMarkerSettings.exitSize;
+                  const color=kind==='entry'?tradeMarkerSettings.entryColor:tradeMarkerSettings.exitColor;
+                  return <span key={kind} style={{boxSizing:'border-box',width:size,height:size,border:tradeMarkerGeometry(size,tradeMarkerSettings.stroke).outline+'px solid '+color,borderRadius:'50%',opacity:tradeMarkerSettings.opacity}}/>;
+                })}
               </span>
               <button type="button" className="rounded border border-[#46536c] px-2 py-0.5" onClick={()=>onTradeMarkerSettings?.({...DEFAULT_TRADE_MARKERS})}>Reset markers</button>
             </div>

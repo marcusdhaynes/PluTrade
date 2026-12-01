@@ -6,23 +6,31 @@ import {customBucketStart,type CustomInterval} from './customChartIntervals';
 
 export interface TradeMarkerSettings {
   enabled:boolean; entries:boolean; exits:boolean;
-  entryColor:string;exitColor:string;size:number;stroke:number;opacity:number;
+  entryColor:string;exitColor:string;entrySize:number;exitSize:number;stroke:number;opacity:number;
 }
 export const TRADE_MARKER_SETTINGS_KEY='plutrade_trade_markers_v1';
 export const DEFAULT_TRADE_MARKERS:TradeMarkerSettings={
   enabled:true,entries:true,exits:true,entryColor:'#00c853',exitColor:'#ff4050',
-  size:4,stroke:1,opacity:1,
+  entrySize:4,exitSize:4,stroke:1,opacity:1,
 };
 const numberWithin=(v:unknown,min:number,max:number,fallback:number)=>
   typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
 const color=(v:unknown,fallback:string)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
 export function normalizeTradeMarkers(raw:unknown):TradeMarkerSettings{
-  const v=(raw&&typeof raw==='object'?raw:{}) as Partial<TradeMarkerSettings>,d=DEFAULT_TRADE_MARKERS;
+  const v=(raw&&typeof raw==='object'?raw:{}) as Partial<TradeMarkerSettings>&{size?:number},d=DEFAULT_TRADE_MARKERS;
+  // Preserve the user's existing shared diameter when upgrading to separate controls.
+  const legacySize=numberWithin(v.size,2,10,d.entrySize);
   return {enabled:typeof v.enabled==='boolean'?v.enabled:d.enabled,
     entries:typeof v.entries==='boolean'?v.entries:d.entries,exits:typeof v.exits==='boolean'?v.exits:d.exits,
     entryColor:color(v.entryColor,d.entryColor),exitColor:color(v.exitColor,d.exitColor),
-    size:numberWithin(v.size,2,10,d.size),stroke:numberWithin(v.stroke,.5,2,d.stroke),
+    entrySize:numberWithin(v.entrySize,2,10,legacySize),exitSize:numberWithin(v.exitSize,2,10,legacySize),
+    stroke:numberWithin(v.stroke,.5,2,d.stroke),
     opacity:numberWithin(v.opacity,.1,1,d.opacity)};
+}
+/** Keep even the smallest marker hollow, with its requested outer diameter. */
+export function tradeMarkerGeometry(size:number,stroke:number){
+  const outline=Math.min(stroke,size*.5);
+  return {radius:(size-outline)/2,outline};
 }
 export function loadTradeMarkers():TradeMarkerSettings{
   try{return normalizeTradeMarkers(JSON.parse(localStorage.getItem(TRADE_MARKER_SETTINGS_KEY)||'null'));}

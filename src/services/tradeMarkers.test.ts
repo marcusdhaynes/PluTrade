@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type {Asset,OHLCV} from '../types';
 import {emptyPaperPortfolio,placePaperPosition,closePaperPosition} from './paperTrading';
-import {DEFAULT_TRADE_MARKERS,normalizeTradeMarkers,marketFillMarkers,visibleCandleMarkers} from './tradeMarkers';
+import {DEFAULT_TRADE_MARKERS,normalizeTradeMarkers,marketFillMarkers,visibleCandleMarkers,tradeMarkerGeometry} from './tradeMarkers';
 const time=1700000040000;
 const market:Asset={symbol:'BTCUSD',name:'Bitcoin',exchange:'Coinbase',source:'Coinbase',marketType:'spot',category:'crypto',currency:'USD',price:100,change24h:0,changePercent24h:0,high24h:100,low24h:100,volume24h:'',digits:2,quoteStatus:'live',quoteUpdatedAt:time};
 const open=placePaperPosition(emptyPaperPortfolio(),market,'Short',2,1,undefined,undefined,time);
@@ -18,8 +18,14 @@ const bars=[0,60,120].map(offset=>({time:base+offset,open:100,high:101,low:79,cl
 assert.equal(visibleCandleMarkers(marks,bars,'1m').length,3);
 assert.equal(visibleCandleMarkers(marks,bars.filter((_,i)=>i!==1),'1m').length,2);
 assert.equal(visibleCandleMarkers(marks,[],'1m').length,0);
-assert.equal(DEFAULT_TRADE_MARKERS.size,4);
-assert.deepEqual(normalizeTradeMarkers({enabled:false,entryColor:'bad',size:100,stroke:-1,opacity:2}),{...DEFAULT_TRADE_MARKERS,enabled:false,size:10,stroke:.5});
+assert.equal(DEFAULT_TRADE_MARKERS.entrySize,4);
+assert.equal(DEFAULT_TRADE_MARKERS.exitSize,4);
+assert.deepEqual(normalizeTradeMarkers({enabled:false,entryColor:'bad',size:100,stroke:-1,opacity:2}),{...DEFAULT_TRADE_MARKERS,enabled:false,entrySize:10,exitSize:10,stroke:.5});
 console.log('Trade markers: exact fill kinds, partial exits, venue isolation, missing candles and bounded settings passed.');
 
 assert.equal(visibleCandleMarkers(marks,[{...bars[0],time:Math.floor(base/120)*120},{...bars[2],time:Math.floor(base/120)*120+120}],'1m',{count:2,unit:'minutes'}).length,3);
+
+assert.deepEqual(normalizeTradeMarkers({size:5.5}),{...DEFAULT_TRADE_MARKERS,entrySize:5.5,exitSize:5.5});
+assert.deepEqual(normalizeTradeMarkers({entrySize:2,exitSize:9.5}),{...DEFAULT_TRADE_MARKERS,entrySize:2,exitSize:9.5});
+assert.deepEqual(tradeMarkerGeometry(2,2),{radius:.5,outline:1});
+assert.deepEqual(tradeMarkerGeometry(6,1),{radius:2.5,outline:1});
