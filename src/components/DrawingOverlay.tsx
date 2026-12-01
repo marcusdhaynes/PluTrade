@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { IChartApi, ISeriesApi } from 'lightweight-charts';
 import { Drawing, DrawingPoint, DrawingToolType, OHLCV, DependencyContext } from '../types';
-import { Trash2, Check, Pencil, Magnet, Zap } from 'lucide-react';
+import { Trash2, Check, Settings, Magnet, Zap } from 'lucide-react';
+import {CompactSpectrumPicker} from './CompactSpectrumPicker';
 import {rulerMetrics} from '../services/rulerMetrics';
 import {drawingPriceAt,isDrawingExecutable} from '../services/drawingConditions';
 
@@ -52,7 +53,9 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
   const rulerEndpointDragRef=useRef<{drawingId:string;index:number;pointerId:number}|null>(null);
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
   const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
-  const [styleEditorOpen,setStyleEditorOpen]=useState(false);
+  const [colorPickerOpen,setColorPickerOpen]=useState(false);
+  const [drawingSettingsId,setDrawingSettingsId]=useState<string|null>(null);
+  const placementClick=useRef(false);
   const [drawingContextMenu, setDrawingContextMenu] = useState<{
     x: number;
     y: number;
@@ -104,7 +107,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
       window.removeEventListener('pointerup',up);
       window.removeEventListener('pointercancel',up);};
   },[cancelLongPress]);
-  useEffect(()=>{setStyleEditorOpen(false);},[selectedDrawingId]);
+  useEffect(()=>{setColorPickerOpen(false);},[selectedDrawingId]);
+  useEffect(()=>{if(activeTool!=='cursor'&&activeTool!=='crosshair'){setSelectedDrawingId(null);setColorPickerOpen(false);setDrawingSettingsId(null);}},[activeTool]);
   useEffect(()=>{if(areDrawingsLocked){setSelectedDrawingId(null);setDrawingContextMenu(null);setHoveredBendInfo(null);bendDragRef.current=null;setIsBending(false);}},[areDrawingsLocked]);
 
   // Close drawing context menu on global click
@@ -118,25 +122,24 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
 
   const handleDrawingClick = useCallback((e: React.MouseEvent, drawing: Drawing) => {
     e.stopPropagation();
-    if(!areDrawingsLocked)setSelectedDrawingId(drawing.id);
-  }, [areDrawingsLocked]);
+    if(!areDrawingsLocked&&!placementClick.current&&(activeTool==='cursor'||activeTool==='crosshair'))setSelectedDrawingId(drawing.id);
+  }, [areDrawingsLocked,activeTool]);
 
-  const handleDrawingDoubleClick = useCallback(
-    (e: React.MouseEvent, drawing: Drawing) => {
-      e.stopPropagation();
-      if(areDrawingsLocked)return;
-      if(drawing.type==='text'){setEditingTextId(drawing.id);setTextInputVal(drawing.text||'');return;}
-      if(!isDrawingExecutable(drawing))return;
-      onOpenConditionalOrder?.({
-        type: 'drawing',
-        drawing,
-        id: drawing.id,
-        label: `${drawing.type.toUpperCase()} (${drawing.label || `#${drawing.id.slice(0, 4)}`})`,
-        price: drawing.points[0]?.price,
-      });
-    },
-    [onOpenConditionalOrder,areDrawingsLocked]
-  );
+  const openDrawingSettings = useCallback((drawing:Drawing)=>{
+    if(areDrawingsLocked)return;
+    setSelectedDrawingId(drawing.id);setColorPickerOpen(false);setDrawingContextMenu(null);
+    if(drawing.type==='text'){setEditingTextId(drawing.id);setTextInputVal(drawing.text||'');return;}
+    if(!isDrawingExecutable(drawing)){setDrawingSettingsId(drawing.id);return;}
+    onOpenConditionalOrder?.({
+      type:'drawing',drawing,id:drawing.id,
+      label:drawing.type.toUpperCase()+' ('+(drawing.label||'#'+drawing.id.slice(0,4))+')',
+      price:drawing.points[0]?.price,
+    });
+  },[onOpenConditionalOrder,areDrawingsLocked]);
+  const handleDrawingDoubleClick = useCallback((e:React.MouseEvent,drawing:Drawing)=>{
+    e.stopPropagation();
+    if(!placementClick.current&&(activeTool==='cursor'||activeTool==='crosshair'))openDrawingSettings(drawing);
+  },[openDrawingSettings,activeTool]);
 
   const handleDrawingContextMenu = useCallback((e: React.MouseEvent, drawing: Drawing) => {
     e.preventDefault();
@@ -503,7 +506,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
           };
           setDrawings(prev=>[...prev,newDrawing]);
           setInProgressPoints([]);
-          setSelectedDrawingId(newDrawing.id);
+          setSelectedDrawingId(null);
           if(!stayInDrawingMode)setActiveTool('cursor');
         }
       }
@@ -537,7 +540,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
       return;
     }
 
-    if(inProgressPoints.length===0){setSelectedDrawingId(null);setDrawingContextMenu(null);}
+    placementClick.current=true;
+    if(inProgressPoints.length===0){setSelectedDrawingId(null);setColorPickerOpen(false);setDrawingContextMenu(null);}
     const bounds=containerRef.current?.getBoundingClientRect();
     if(!bounds||!chart||e.clientX-bounds.left<0||e.clientX-bounds.left>=chart.timeScale().width())return;
     if(activeTool==='measure'){
@@ -553,7 +557,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
           points:[inProgressPoints[0],point],color:currentColor,lineWidth:1.5};
         setDrawings(prev=>[...prev,drawing]);
         setInProgressPoints([]);
-        setSelectedDrawingId(drawing.id);
+        setSelectedDrawingId(null);
         rulerDragRef.current=null;
         if(!stayInDrawingMode)setActiveTool('cursor');
       }else{
@@ -583,7 +587,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         lineWidth: 2,
       };
       setDrawings((prev) => [...prev, newDrawing]);
-      setSelectedDrawingId(newDrawing.id);
+      setSelectedDrawingId(null);
       if(!stayInDrawingMode)setActiveTool('cursor');
       return;
     }
@@ -597,7 +601,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         lineWidth: 2,
       };
       setDrawings((prev) => [...prev, newDrawing]);
-      setSelectedDrawingId(newDrawing.id);
+      setSelectedDrawingId(null);
       if(!stayInDrawingMode)setActiveTool('cursor');
       return;
     }
@@ -611,7 +615,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         lineWidth: 2,
       };
       setDrawings((prev) => [...prev, newDrawing]);
-      setSelectedDrawingId(newDrawing.id);
+      setSelectedDrawingId(null);
       if(!stayInDrawingMode)setActiveTool('cursor');
       return;
     }
@@ -625,7 +629,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         lineWidth: 1.5,
       };
       setDrawings((prev) => [...prev, newDrawing]);
-      setSelectedDrawingId(newDrawing.id);
+      setSelectedDrawingId(null);
       if(!stayInDrawingMode)setActiveTool('cursor');
       return;
     }
@@ -641,7 +645,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         text: 'Note',
       };
       setDrawings((prev) => [...prev, newDrawing]);
-      setSelectedDrawingId(newId);
+      setSelectedDrawingId(null);
       setEditingTextId(newId);
       setTextInputVal('Note');
       if(!stayInDrawingMode)setActiveTool('cursor');
@@ -683,7 +687,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         };
         setDrawings((prev) => [...prev, newDrawing]);
         setInProgressPoints([]);
-        setSelectedDrawingId(newDrawing.id);
+        setSelectedDrawingId(null);
         if(!stayInDrawingMode)setActiveTool('cursor');
         return;
       }
@@ -713,7 +717,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
 
       setDrawings((prev) => [...prev, newDrawing]);
       setInProgressPoints([]);
-      setSelectedDrawingId(newDrawing.id);
+      setSelectedDrawingId(null);
       if(!stayInDrawingMode)setActiveTool('cursor');
     }
   };
@@ -818,7 +822,9 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         {drawings.map((drawing) => {
           const isSelected = selectedDrawingId === drawing.id;
           const stroke = drawing.color || '#2962ff';
-          const dash=drawing.lineStyle==='dashed'?'5 4':drawing.lineStyle==='dotted'?'1 3':drawing.lineStyle==='solid'?'none':undefined;
+          const width=Math.max(.5,Math.min(6,drawing.lineWidth||1));
+          const dash=drawing.lineStyle==='dashed'?'5 4':drawing.lineStyle==='dotted'?`${width} ${Math.max(2,width*2)}`:drawing.lineStyle==='solid'?'none':undefined;
+          const cap=drawing.lineStyle==='dotted'?'butt':undefined;
 
           const renderDrawingContent = () => {
           // 1. HORIZONTAL LINE (Alt + H)
@@ -829,10 +835,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 <line
                   x1={0}
@@ -840,8 +843,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   x2="100%"
                   y2={p.y}
                   stroke={stroke}
-                  strokeWidth={isSelected ? 3 : drawing.lineWidth}
-                  strokeDasharray={dash??'4 3'}
+                  strokeWidth={width}
+                  strokeDasharray={dash??'4 3'} strokeLinecap={cap}
                 />
                 <circle cx={p.x} cy={p.y} r={isSelected ? 5 : 3.5} fill={stroke} />
                 {isSelected && (
@@ -863,18 +866,15 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 <line
                   x1={p.x}
                   y1={p.y}
                   x2="100%"
                   y2={p.y}
-                  stroke={stroke} strokeDasharray={dash}
-                  strokeWidth={isSelected ? 3 : drawing.lineWidth}
+                  stroke={stroke} strokeDasharray={dash} strokeLinecap={cap}
+                  strokeWidth={width}
                 />
                 <circle cx={p.x} cy={p.y} r={isSelected ? 5 : 3.5} fill={stroke} />
                 {isSelected && (
@@ -892,10 +892,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 <line
                   x1={p.x}
@@ -903,8 +900,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   x2={p.x}
                   y2="100%"
                   stroke={stroke}
-                  strokeWidth={isSelected ? 3 : drawing.lineWidth}
-                  strokeDasharray={dash??'4 3'}
+                  strokeWidth={width}
+                  strokeDasharray={dash??'4 3'} strokeLinecap={cap}
                 />
                 <circle cx={p.x} cy={p.y} r={isSelected ? 5 : 3.5} fill={stroke} />
                 {isSelected && (
@@ -922,13 +919,10 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
-                <line x1={0} y1={p.y} x2="100%" y2={p.y} stroke={stroke} strokeWidth={1} strokeDasharray={dash??'3 3'} />
-                <line x1={p.x} y1={0} x2={p.x} y2="100%" stroke={stroke} strokeWidth={1} strokeDasharray={dash??'3 3'} />
+                <line x1={0} y1={p.y} x2="100%" y2={p.y} stroke={stroke} strokeWidth={width} strokeDasharray={dash??'3 3'} strokeLinecap={cap} />
+                <line x1={p.x} y1={0} x2={p.x} y2="100%" stroke={stroke} strokeWidth={width} strokeDasharray={dash??'3 3'} strokeLinecap={cap} />
                 <circle cx={p.x} cy={p.y} r={4} fill={stroke} />
                 {isSelected && <circle cx={p.x} cy={p.y} r={8} fill="none" stroke={stroke} strokeWidth={1.5} />}
               </g>
@@ -948,18 +942,15 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 <line
                   x1={p1.x}
                   y1={p1.y}
                   x2={p2.x}
                   y2={p2.y}
-                  stroke={stroke} strokeDasharray={dash}
-                  strokeWidth={isSelected ? 3 : drawing.lineWidth}
+                  stroke={stroke} strokeDasharray={dash} strokeLinecap={cap}
+                  strokeWidth={width}
                 />
                 <circle cx={p1.x} cy={p1.y} r={isSelected ? 5 : 3.5} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={isSelected ? 5 : 3.5} fill={stroke} />
@@ -993,18 +984,15 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 <line
                   x1={p1.x}
                   y1={p1.y}
                   x2={targetX}
                   y2={targetY}
-                  stroke={stroke} strokeDasharray={dash}
-                  strokeWidth={isSelected ? 3 : drawing.lineWidth}
+                  stroke={stroke} strokeDasharray={dash} strokeLinecap={cap}
+                  strokeWidth={width}
                 />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={4} fill={stroke} />
@@ -1032,12 +1020,9 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
-                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : drawing.lineWidth} />
+                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={4} fill={stroke} />
 
@@ -1073,12 +1058,9 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
-                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : drawing.lineWidth} />
+                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={4} fill={stroke} />
               </g>
@@ -1100,12 +1082,9 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
-                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : drawing.lineWidth} />
+                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
                 {/* Horizontal reference baseline */}
                 <line x1={p1.x} y1={p1.y} x2={p1.x + 60} y2={p1.y} stroke="#787b86" strokeWidth={1} strokeDasharray="3 3" />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
@@ -1147,10 +1126,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer group"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 {/* Thick transparent hit-box path for effortless Adobe Flash/Animate hovering & dragging */}
                 <path
@@ -1181,8 +1157,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   d={pathD}
                   fill="none"
                   stroke={stroke} strokeDasharray={dash}
-                  strokeWidth={isSelected ? 3.5 : isHovered ? 3 : drawing.lineWidth}
-                  strokeLinecap="round"
+                  strokeWidth={width}
+                  strokeLinecap={cap??"round"}
                 />
 
                 {/* Endpoints */}
@@ -1193,7 +1169,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                 {(isSelected || isHovered) && (
                   <g>
                     {/* Dashed control guide when selected */}
-                    <line x1={(p0.x + p1.x) / 2} y1={(p0.y + p1.y) / 2} x2={pc.x} y2={pc.y} stroke={stroke} strokeWidth={1} strokeDasharray={dash??'3 3'} opacity={0.6} />
+                    <line x1={(p0.x + p1.x) / 2} y1={(p0.y + p1.y) / 2} x2={pc.x} y2={pc.y} stroke={stroke} strokeWidth={width} strokeDasharray={dash??'3 3'} strokeLinecap={cap} opacity={0.6} />
                     <circle
                       cx={pc.x}
                       cy={pc.y}
@@ -1241,10 +1217,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 {/* Shaded polygon */}
                 <polygon
@@ -1253,11 +1226,11 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   fillOpacity={0.15}
                 />
                 {/* Baseline */}
-                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : 2} />
+                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
                 {/* Parallel line */}
-                <line x1={p0_2.x} y1={p0_2.y} x2={p1_2.x} y2={p1_2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={isSelected ? 3 : 2} />
+                <line x1={p0_2.x} y1={p0_2.y} x2={p1_2.x} y2={p1_2.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
                 {/* 50% Midline */}
-                <line x1={mid0.x} y1={mid0.y} x2={mid1.x} y2={mid1.y} stroke={stroke} strokeWidth={1} strokeDasharray={dash??'4 3'} />
+                <line x1={mid0.x} y1={mid0.y} x2={mid1.x} y2={mid1.y} stroke={stroke} strokeWidth={width} strokeDasharray={dash??'4 3'} strokeLinecap={cap} />
 
                 <circle cx={p0.x} cy={p0.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
@@ -1283,10 +1256,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 {/* Shaded band */}
                 <polygon
@@ -1295,11 +1265,11 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   fillOpacity={0.14}
                 />
                 {/* Central regression line */}
-                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
+                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
                 {/* Upper band (+2 sigma) */}
-                <line x1={p0.x} y1={p0.y - channelHeight} x2={p1.x} y2={p1.y - channelHeight} stroke={stroke} strokeWidth={1.2} strokeDasharray={dash??'3 3'} />
+                <line x1={p0.x} y1={p0.y - channelHeight} x2={p1.x} y2={p1.y - channelHeight} stroke={stroke} strokeWidth={width} strokeDasharray={dash??'3 3'} strokeLinecap={cap} />
                 {/* Lower band (-2 sigma) */}
-                <line x1={p0.x} y1={p0.y + channelHeight} x2={p1.x} y2={p1.y + channelHeight} stroke={stroke} strokeWidth={1.2} strokeDasharray={dash??'3 3'} />
+                <line x1={p0.x} y1={p0.y + channelHeight} x2={p1.x} y2={p1.y + channelHeight} stroke={stroke} strokeWidth={width} strokeDasharray={dash??'3 3'} strokeLinecap={cap} />
                 <circle cx={p0.x} cy={p0.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
               </g>
@@ -1319,16 +1289,13 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 <polygon points={`${p0.x},${p0.y} ${p1.x},${p1.y} ${p1.x},${p2.y} ${p0.x},${p2.y}`} fill={stroke} fillOpacity={0.15} />
                 {/* Sloped baseline */}
-                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
+                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
                 {/* Flat horizontal line */}
-                <line x1={p0.x} y1={p2.y} x2={p1.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
+                <line x1={p0.x} y1={p2.y} x2={p1.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
                 <circle cx={p0.x} cy={p0.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={4} fill={stroke} />
@@ -1349,14 +1316,11 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 <polygon points={`${p0.x},${p0.y} ${p1.x},${p1.y} ${p2.x},${p2.y}`} fill={stroke} fillOpacity={0.15} />
-                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
-                <line x1={p0.x} y1={p0.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
+                <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
+                <line x1={p0.x} y1={p0.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
                 <circle cx={p0.x} cy={p0.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
                 <circle cx={p2.x} cy={p2.y} r={4} fill={stroke} />
@@ -1401,16 +1365,13 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 {/* Prongs & Median */}
-                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={1} strokeDasharray={dash??'3 3'} />
-                <line x1={origin.x} y1={origin.y} x2={medianEnd.x} y2={medianEnd.y} stroke={stroke} strokeDasharray={dash} strokeWidth={2} />
-                <line x1={p1.x} y1={p1.y} x2={prong1End.x} y2={prong1End.y} stroke={stroke} strokeDasharray={dash} strokeWidth={1.5} />
-                <line x1={p2.x} y1={p2.y} x2={prong2End.x} y2={prong2End.y} stroke={stroke} strokeDasharray={dash} strokeWidth={1.5} />
+                <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={width} strokeDasharray={dash??'3 3'} strokeLinecap={cap} />
+                <line x1={origin.x} y1={origin.y} x2={medianEnd.x} y2={medianEnd.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
+                <line x1={p1.x} y1={p1.y} x2={prong1End.x} y2={prong1End.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
+                <line x1={p2.x} y1={p2.y} x2={prong2End.x} y2={prong2End.y} stroke={stroke} strokeDasharray={dash} strokeLinecap={cap} strokeWidth={width} />
 
                 <circle cx={origin.x} cy={origin.y} r={4} fill={stroke} />
                 <circle cx={p1.x} cy={p1.y} r={4} fill={stroke} />
@@ -1427,27 +1388,24 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
 
             const x = Math.min(p1.x, p2.x);
             const y = Math.min(p1.y, p2.y);
-            const width = Math.abs(p2.x - p1.x);
+            const rectWidth = Math.abs(p2.x - p1.x);
             const height = Math.abs(p2.y - p1.y);
 
             return (
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 <rect
                   x={x}
                   y={y}
-                  width={width}
+                  width={rectWidth}
                   height={height}
                   fill={stroke}
                   fillOpacity={0.15}
                   stroke={stroke} strokeDasharray={dash}
-                  strokeWidth={isSelected ? 2.5 : 1.5}
+                  strokeWidth={width}
                 />
               </g>
             );
@@ -1469,10 +1427,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
               >
                 {levels.map((lvl, idx) => {
                   const y = startY + diffY * lvl;
@@ -1484,14 +1439,14 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                         y1={y}
                         x2="100%"
                         y2={y}
-                        stroke={colors[idx] || stroke}
-                        strokeWidth={1}
-                        strokeDasharray={lvl === 0.5 ? 'none' : '3 2'}
+                        stroke={drawing.color||colors[idx]||stroke}
+                        strokeWidth={width}
+                        strokeDasharray={dash??(lvl === 0.5 ? 'none' : '3 2')} strokeLinecap={cap}
                       />
                       <text
                         x={Math.min(p1.x, p2.x) + 4}
                         y={y - 3}
-                        fill={colors[idx] || stroke}
+                        fill={drawing.color||colors[idx]||stroke}
                         fontSize="10"
                         fontFamily="monospace"
                       >
@@ -1521,10 +1476,10 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                 onDoubleClick={e=>handleDrawingDoubleClick(e,drawing)}
                 onContextMenu={e=>handleDrawingContextMenu(e,drawing)}>
                 <rect x={x} y={y} width={Math.max(1,w)} height={Math.max(1,h)}
-                  fill={color} fillOpacity={0.14} stroke={color}
-                  strokeWidth={1} strokeDasharray="4 3"/>
+                  fill={color} fillOpacity={0.14} stroke={stroke}
+                  strokeWidth={width} strokeDasharray={dash??'4 3'} strokeLinecap={cap}/>
                 <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y}
-                  stroke={color} strokeWidth={1.5}/>
+                  stroke={stroke} strokeWidth={width} strokeDasharray={dash} strokeLinecap={cap}/>
                 <circle cx={p1.x} cy={p1.y} r={isSelected?6:4} fill={color} stroke="#e4edfc" strokeWidth={1}/>
                 <circle cx={p2.x} cy={p2.y} r={isSelected?6:4} fill={color} stroke="#e4edfc" strokeWidth={1}/>
                 {!areDrawingsLocked&&[p1,p2].map((point,index)=>
@@ -1550,15 +1505,8 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               <g
                 key={drawing.id}
                 className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDrawingId(drawing.id);
-                }}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  setEditingTextId(drawing.id);
-                  setTextInputVal(drawing.text || '');
-                }}
+                onClick={e=>handleDrawingClick(e,drawing)}
+                onDoubleClick={e=>handleDrawingDoubleClick(e,drawing)}
               >
                 <rect
                   x={p.x - 4}
@@ -1566,11 +1514,11 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   width={(drawing.text?.length || 4) * 8 + 16}
                   height={24}
                   fill="#1e222d"
-                  stroke={isSelected ? '#2962ff' : '#2a2e39'}
-                  strokeWidth={1.5}
+                  stroke={stroke}
+                  strokeWidth={width} strokeDasharray={dash} strokeLinecap={cap}
                   rx={4}
                 />
-                <text x={p.x + 4} y={p.y - 2} fill="#d1d4dc" fontSize="12" fontWeight="500">
+                <text x={p.x + 4} y={p.y - 2} fill={stroke} fontSize="12" fontWeight="500">
                   {drawing.text || 'Text'}
                 </text>
               </g>
@@ -1591,7 +1539,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
               onClick={(e) => handleDrawingClick(e, drawing)}
               onDoubleClick={(e) => handleDrawingDoubleClick(e, drawing)}
               onContextMenu={(e) => handleDrawingContextMenu(e, drawing)}
-              onPointerDown={(e) => { startLongPress(e, drawing); startBodyDrag(e, drawing); }}
+              onPointerDown={(e) => { placementClick.current=false; startLongPress(e, drawing); startBodyDrag(e, drawing); }}
               onPointerUp={() => cancelLongPress()}
               onPointerLeave={() => cancelLongPress()}
             >
@@ -1794,61 +1742,64 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
         )}
       </svg>
 
-      {/* Selected drawing tools follow its top-right geometry, not the chart header. */}
-      {selectedDrawingId && !areDrawingsLocked && !editingTextId && inProgressPoints.length===0 && (() => {
+      {/* A click on an existing drawing opens one compact styling strip. */}
+      {selectedDrawingId && !areDrawingsLocked && !isInteractiveDrawing && !editingTextId && inProgressPoints.length===0 && (() => {
         const selected=drawings.find(d=>d.id===selectedDrawingId);
         if(!selected)return null;
         const points=selected.points.map(getCoordinates).filter((p):p is {x:number;y:number}=>p!==null);
-        if(points.length===0)return null;
+        if(!points.length)return null;
         const canvasW=chart?.timeScale().width()||containerRef.current?.clientWidth||320;
         const canvasH=chart?.panes()[0]?.getHeight()||containerRef.current?.clientHeight||240;
-        const farRight=Math.max(...points.map(p=>p.x));
-        const topMost=Math.min(...points.map(p=>p.y));
-        // A 52px toolbar stays entirely in the plotting area at every zoom.
-        const left=Math.max(3,Math.min(canvasW-55,farRight+5));
-        const top=Math.max(3,Math.min(canvasH-27,topMost>=30?topMost-29:topMost+9));
-        const applyStyle=(patch:Partial<Drawing>)=>
-          setDrawings(prev=>prev.map(d=>d.id===selectedDrawingId?{...d,...patch}:d));
+        const barWidth=158;
+        const left=Math.max(2,Math.min(canvasW-barWidth-2,Math.max(...points.map(p=>p.x))+5));
+        const y=Math.min(...points.map(p=>p.y));
+        const top=Math.max(2,Math.min(canvasH-26,y>=30?y-28:y+9));
+        const applyStyle=(patch:Partial<Drawing>)=>setDrawings(prev=>prev.map(d=>d.id===selected.id?{...d,...patch}:d));
+        const style=selected.lineStyle??(['horizontal','vertical','crossline'].includes(selected.type)?'dashed':'solid');
+        const control='flex h-[20px] shrink-0 items-center justify-center rounded-[3px] text-[#b5c7df] hover:bg-[#30415b] hover:text-white';
         return <div id="drawing-selected-bar" role="toolbar" aria-label="Selected drawing actions"
-          onPointerDown={e=>e.stopPropagation()}
-          onClick={e=>e.stopPropagation()}
-          style={{left,top}}
-          className="absolute z-[80] flex items-center gap-0.5 rounded-md border border-[#445267]/80 bg-[#192231]/95 p-0.5 shadow-lg text-[#d1d4dc] pointer-events-auto">
-          <button id="edit-selected-drawing-btn" type="button" aria-label="Edit selected drawing"
-            aria-expanded={styleEditorOpen} title="Edit drawing style"
-            onClick={()=>setStyleEditorOpen(v=>!v)}
-            className="flex h-[21px] w-[21px] items-center justify-center rounded text-[#b5c7df] hover:bg-[#30415b] hover:text-white">
-            <Pencil size={13}/>
+          onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}
+          style={{left,top,width:barWidth}}
+          className="absolute z-[80] flex items-center gap-[2px] rounded-[5px] border border-[#445267]/80 bg-[#192231]/95 p-[2px] shadow-lg text-[#d1d4dc] pointer-events-auto">
+          <button type="button" id="drawing-selected-color" aria-label="Drawing color" title="Drawing color"
+            aria-expanded={colorPickerOpen} onClick={()=>setColorPickerOpen(v=>!v)} className={control+' w-[20px]'}>
+            <span className="h-[13px] w-[13px] rounded-[3px] border border-[#8391a7]" style={{background:selected.color||'#2962ff'}}/>
           </button>
-          <button id="delete-selected-drawing-btn" type="button" aria-label="Delete selected drawing"
-            title="Delete drawing"
-            onClick={()=>{setDrawings(prev=>prev.filter(d=>d.id!==selectedDrawingId));setSelectedDrawingId(null);setStyleEditorOpen(false);}}
-            className="flex h-[21px] w-[21px] items-center justify-center rounded text-[#ef7787] hover:bg-[#51303b]">
-            <Trash2 size={13}/>
-          </button>
-          {styleEditorOpen&&<div role="dialog" aria-label="Drawing style"
-            style={{left:Math.max(-left,Math.min(0,canvasW-left-160)),...(top>canvasH-130?{bottom:'calc(100% + 4px)'}:{top:'calc(100% + 4px)'})}}
-            className="absolute right-0 z-[90] w-[156px] rounded-md border border-[#445267] bg-[#192231] p-2 text-[11px] shadow-xl">
-            <label className="flex items-center justify-between gap-2">
-              Color
-              <input type="color" aria-label="Drawing color" value={selected.color||'#2962ff'}
-                onChange={e=>applyStyle({color:e.target.value})}
-                className="h-6 w-8 cursor-pointer bg-transparent"/>
-            </label>
-            <label className="mt-2 flex items-center justify-between gap-2">
-              Width
-              <input type="number" min={1} max={6} step={1} aria-label="Drawing line width"
-                value={selected.lineWidth||1}
-                onChange={e=>{const width=Number(e.target.value);if(Number.isInteger(width)&&width>=1&&width<=6)applyStyle({lineWidth:width});}}
-                className="w-12 rounded border border-[#47546a] bg-[#111a27] px-1 py-0.5 text-right"/>
-            </label>
-            <label className="mt-2 flex items-center justify-between gap-2">
-              Dashed
-              <input type="checkbox" aria-label="Dashed drawing line"
-                checked={selected.lineStyle==='dashed'||(selected.lineStyle===undefined&&['horizontal','vertical','crossline'].includes(selected.type))}
-                onChange={e=>applyStyle({lineStyle:e.target.checked?'dashed':'solid'})}/>
-            </label>
+          <select aria-label="Drawing line width" title="Line width" value={selected.lineWidth||1}
+            onChange={e=>applyStyle({lineWidth:Number(e.target.value)})} className="h-[20px] w-[35px] rounded-[3px] border border-[#445267] bg-[#111a27] px-[1px] text-[10px] outline-none">
+            {Array.from(new Set([.5,1,1.5,2,2.5,3,4,5,6,selected.lineWidth||1])).sort((a,b)=>a-b).map(w=><option key={w} value={w}>{w}px</option>)}
+          </select>
+          <div role="group" aria-label="Drawing line style" className="flex shrink-0 items-center gap-px">
+            {(['solid','dashed','dotted'] as const).map(kind=><button key={kind} type="button"
+              aria-label={kind==='dotted'?'Square dotted drawing line':kind==='dashed'?'Dashed drawing line':'Solid drawing line'}
+              aria-pressed={style===kind} title={kind==='dotted'?'Square dots':kind}
+              className={control+' w-[17px] '+(style===kind?'bg-[#304766] text-[#e2edff]':'')}
+              onClick={()=>applyStyle({lineStyle:kind})}>
+              <svg width="13" height="10" viewBox="0 0 13 10" aria-hidden="true">
+                {kind==='dotted'?[1,5,9].map(x=><rect key={x} x={x} y="4" width="2" height="2" fill="currentColor"/>):
+                  <path d="M1 5H12" stroke="currentColor" strokeWidth="1.5" strokeDasharray={kind==='dashed'?'4 2':undefined}/>}
+              </svg>
+            </button>)}
+          </div>
+          <button id="edit-selected-drawing-btn" type="button" aria-label="Drawing settings" title="Drawing settings"
+            onClick={()=>openDrawingSettings(selected)} className={control+' w-[19px]'}><Settings size={13}/></button>
+          <button id="delete-selected-drawing-btn" type="button" aria-label="Delete selected drawing" title="Delete drawing"
+            onClick={()=>{setDrawings(prev=>prev.filter(d=>d.id!==selected.id));setSelectedDrawingId(null);setColorPickerOpen(false);}}
+            className={control+' w-[19px] text-[#ef7787] hover:bg-[#51303b]'}><Trash2 size={13}/></button>
+          {colorPickerOpen&&<div role="dialog" aria-label="Drawing color spectrum"
+            style={{left:0,...(top>canvasH-122?{bottom:'calc(100% + 3px)'}:{top:'calc(100% + 3px)'})}}
+            className="absolute z-[90] w-[126px] rounded-[5px] border border-[#445267] bg-[#192231] p-1 shadow-xl">
+            <CompactSpectrumPicker value={selected.color||'#2962ff'} onChange={color=>applyStyle({color})}/>
           </div>}
+        </div>;
+      })()}
+      {drawingSettingsId&&!areDrawingsLocked&&(()=>{
+        const drawing=drawings.find(d=>d.id===drawingSettingsId);if(!drawing)return null;
+        return <div role="dialog" aria-label="Drawing settings" onPointerDown={e=>e.stopPropagation()}
+          className="absolute left-1/2 top-1/3 z-[90] w-[170px] -translate-x-1/2 rounded-md border border-[#445267] bg-[#192231] p-2 text-[11px] shadow-xl pointer-events-auto">
+          <div className="flex items-center justify-between"><strong>Drawing settings</strong><button type="button" aria-label="Close drawing settings" onClick={()=>setDrawingSettingsId(null)}>×</button></div>
+          <label className="mt-1 block">Label<input value={drawing.label||''} onChange={e=>setDrawings(prev=>prev.map(d=>d.id===drawing.id?{...d,label:e.target.value}:d))}
+            className="mt-1 h-5 w-full rounded border border-[#445267] bg-[#111a27] px-1" /></label>
         </div>;
       })()}
 
@@ -1964,11 +1915,11 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
 
           <button
             id="drawing-menu-edit-style"
-            onClick={() => { setSelectedDrawingId(drawingContextMenu.drawing.id); setStyleEditorOpen(true); setDrawingContextMenu(null); }}
+            onClick={() => { openDrawingSettings(drawingContextMenu.drawing); }}
             className="w-full px-3 py-2 text-left hover:bg-[#2a2e39] transition flex items-center gap-2"
           >
-            <Pencil className="w-3.5 h-3.5" />
-            <span>Edit style</span>
+            <Settings className="w-3.5 h-3.5" />
+            <span>Drawing settings</span>
           </button>
           <button
             id="drawing-menu-duplicate"

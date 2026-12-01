@@ -1,3 +1,4 @@
+import {CompactSpectrumPicker} from './CompactSpectrumPicker';
 import React, { useState, useEffect, useRef } from 'react';
 import {useExclusiveWindow} from '../services/exclusiveWindow';
 import {FloatingPortal} from './FloatingPortal';
@@ -434,14 +435,6 @@ export const LeftDrawingToolbar: React.FC<LeftDrawingToolbarProps> = React.memo(
     LINE_TOOLS_CATALOG.find((t) => t.id === selectedLineTool) ||
     LINE_TOOLS_CATALOG[0];
 
-  const colors = [
-    '#2962ff', // blue
-    '#089981', // green
-    '#f23645', // red
-    '#ff9800', // orange
-    '#e040fb', // purple
-    '#d1d4dc', // white
-  ];
 
   const otherTools: { id: DrawingToolType; label: string; icon: React.ReactNode }[] = [
     { id: 'fibonacci', label: 'Gann & Fibonacci Tools', icon: <GitCommit className="w-3.5 h-3.5" /> },
@@ -891,21 +884,10 @@ export const LeftDrawingToolbar: React.FC<LeftDrawingToolbarProps> = React.memo(
             />
           </button>
           {isColorPickerOpen && (
-            <FloatingPortal anchor={colorPickerRef} placement="right-start" width={38} zIndex={1650}
+            <FloatingPortal anchor={colorPickerRef} placement="right-start" width={132} zIndex={1650}
               id="drawing-color-menu" ariaLabel="Drawing colors"
               className="bg-[#1e222d] border border-[#2a2e39] rounded-lg p-1.5 shadow-2xl flex flex-col items-center gap-1">
-              {colors.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => {
-                    setCurrentColor(c);
-                    setIsColorPickerOpen(false);
-                  }}
-                  aria-label={'Drawing color '+c}
-                  className="w-4 h-4 rounded-full border border-[#2a2e39] transition hover:scale-125 cursor-pointer"
-                  style={{ backgroundColor: c }}
-                />
-              ))}
+              <CompactSpectrumPicker value={currentColor} onChange={setCurrentColor}/>
             </FloatingPortal>
           )}
         </div>
