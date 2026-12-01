@@ -104,7 +104,8 @@ interface MainChartProps {
   onOpenIndicators?:()=>void;
 }
 
-const MOBILE_ORDER_RAIL_PX=24;
+const WORKSPACE_BAR_FALLBACK_PX=24;
+const workspaceBarSize=()=>Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--plutrade-bar-size'))||WORKSPACE_BAR_FALLBACK_PX;
 
 /** Width-bounded labels for the genuinely fixed mobile price rail. The exact
  * price is always available through the current-price marker and axis tooltip. */
@@ -197,7 +198,7 @@ export const MainChart = React.memo(
     const [priceVisible,setPriceVisible]=useState(true);
     const [moreOpen,setMoreOpen]=useExclusiveWindow(false);
     const [currencyMenuOpen,setCurrencyMenuOpen]=useExclusiveWindow(false);
-    const [priceAxisWidth,setPriceAxisWidth]=useState(24);
+    const [priceAxisWidth,setPriceAxisWidth]=useState(workspaceBarSize);
     const [compactMobileAxes,setCompactMobileAxes]=useState(()=>window.matchMedia('(max-width:767px), (hover:none) and (pointer:coarse)').matches);
     const [mobileAxisTicks,setMobileAxisTicks]=useState<Array<{y:number;value:number;label:string}>>([]);
     const [mobileAxisHover,setMobileAxisHover]=useState<{y:number;price:number}|null>(null);
@@ -294,8 +295,7 @@ export const MainChart = React.memo(
       if (!chartContainerRef.current) return;
 
       const mobileQuery=window.matchMedia('(max-width:767px), (hover:none) and (pointer:coarse)');
-      const compactAxes=mobileQuery.matches;
-      const compactSize=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--plutrade-mobile-bar-size'))||MOBILE_ORDER_RAIL_PX;
+      const compactSize=workspaceBarSize();
       const chart = createChart(chartContainerRef.current, {
         width: Math.max(1,chartContainerRef.current.clientWidth),
         height: Math.max(1,chartContainerRef.current.clientHeight),
@@ -304,7 +304,7 @@ export const MainChart = React.memo(
           attributionLogo: false,
           textColor: '#a5b1c5',
           fontFamily: "'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-          fontSize: compactAxes ? 8 : 10,
+          fontSize:8,
         },
         grid: {
           vertLines: { color: '#1e222d', style: LineStyle.Solid },
@@ -345,7 +345,7 @@ export const MainChart = React.memo(
           visible:true,
           borderVisible:true,
           ticksVisible:true,
-          minimumHeight:compactAxes?compactSize:24,
+          minimumHeight:compactSize,
           borderColor: '#2a2e39',
           timeVisible: true,
           secondsVisible: false,
@@ -360,8 +360,8 @@ export const MainChart = React.memo(
         setCompactMobileAxes(small);
         chart.applyOptions({
           rightPriceScale:{visible:false,minimumWidth:0},
-          timeScale:{minimumHeight:small?compactSize:24},
-          layout:{fontSize:small?8:10},
+          timeScale:{minimumHeight:workspaceBarSize()},
+          layout:{fontSize:8},
         });
       };
       mobileQuery.addEventListener('change',syncResponsiveAxes);
@@ -374,14 +374,14 @@ export const MainChart = React.memo(
           chart.applyOptions({ width, height });
           requestAnimationFrame(()=>{
             if(chartApiRef.current===chart)
-              setPriceAxisWidth(Math.max(24,chart.timeScale().height()));
+              setPriceAxisWidth(workspaceBarSize());
           });
         }
       });
       resizeObserver.observe(chartContainerRef.current);
       requestAnimationFrame(()=>{
         if(chartApiRef.current===chart)
-          setPriceAxisWidth(Math.max(24,chart.timeScale().height()));
+          setPriceAxisWidth(workspaceBarSize());
       });
 
       // Subscribe to Crosshair hover
@@ -434,11 +434,11 @@ export const MainChart = React.memo(
       };
     }, []);
 
-    // Match the price rail to the measured native time-axis height.
+    // Both axes use the same bottom-button-bar sizing token.
     useEffect(()=>{
       const frame=requestAnimationFrame(()=>{
         const scale=chartApiRef.current?.timeScale();
-        if(scale)setPriceAxisWidth(Math.max(24,scale.height()));
+        if(scale)setPriceAxisWidth(workspaceBarSize());
       });
       return ()=>cancelAnimationFrame(frame);
     },[candles,asset.digits,asset.symbol,chartType,indicatorsKey,compactMobileAxes]);

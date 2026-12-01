@@ -518,7 +518,7 @@ html,body,#root {
 
 /* Keep the mobile order, ticker, time and price rails on one 24px grid. */
 @media (max-width:767px), (hover:none) and (pointer:coarse) {
-  :root { --plutrade-mobile-bar-size:24px; }
+  :root { --plutrade-mobile-bar-size:var(--plutrade-bar-size); }
   #plutrade-mobile-trade-controls,
   #tradingview-bottom-bar,
   #tradingview-top-navbar {
@@ -1378,4 +1378,70 @@ html,body,#root {
 @media (pointer:coarse) {
   #conditional-order-builder-modal .program-body :is(input,select) {height:26px}
   #conditional-order-builder-modal .program-body button,#conditional-order-builder-modal .program-footer button {min-height:25px}
+}
+
+/* One workspace chrome dimension: the bottom execution button strip.
+   All values are CSS pixels, so browser zoom scales every rail together. */
+:root {
+  --plutrade-bar-size:24px;
+  --plutrade-mobile-bar-size:var(--plutrade-bar-size);
+  --plutrade-bar-control-size:calc(var(--plutrade-bar-size) - 2px);
+}
+:is(#tradingview-top-navbar,#tradingview-bottom-bar,#plutrade-mobile-trade-controls,
+    #left-toolbar-layout-controls,[data-right-drawer-header],#paper-account-tabs) {
+  box-sizing:border-box;
+  height:var(--plutrade-bar-size) !important;
+  min-height:var(--plutrade-bar-size) !important;
+  max-height:var(--plutrade-bar-size) !important;
+  flex:0 0 var(--plutrade-bar-size) !important;
+  padding-block:0 !important;
+}
+#plutrade-mobile-trade-controls {padding-block:1px !important}
+#desktop-primary-navbar,#plutrade-mobile-navbar {
+  height:100% !important;min-height:0 !important;max-height:100% !important;
+  align-items:center;padding-block:0 !important;
+}
+#desktop-primary-navbar > div {padding-block:0;min-height:0;align-items:center}
+#desktop-primary-navbar > div > button,
+#desktop-primary-navbar > div > div:not([id$="dropdown-menu"]) > button:not([id^="star-"]),
+#desktop-chart-file-actions > button {
+  box-sizing:border-box;max-height:var(--plutrade-bar-control-size);padding-block:1px;line-height:14px;
+}
+#desktop-primary-navbar > div:first-child > div:nth-child(2) {padding-block:0}
+#desktop-primary-navbar > div:first-child > div:first-child > div {width:20px;height:20px}
+#tradingview-bottom-bar {padding-inline:2px}
+#chart-timeframe-bar {height:100%;align-items:center}
+#chart-timeframe-scroll,#chart-timeframe-calendar-divider {max-height:var(--plutrade-bar-control-size)}
+#chart-timeframe-scroll > button,#chart-timeframe-dropdown-trigger,#timeframe-favorites-button,#go-to-chart-date-btn {
+  box-sizing:border-box;height:var(--plutrade-bar-control-size);max-height:var(--plutrade-bar-control-size);padding-block:0;
+}
+:is(#tradingview-left-toolbar,#tradingview-right-dock,#tradingview-right-icon-bar) {
+  box-sizing:border-box;width:var(--plutrade-bar-size) !important;
+  min-width:var(--plutrade-bar-size) !important;max-width:var(--plutrade-bar-size) !important;
+  padding-inline:0 !important;flex:0 0 var(--plutrade-bar-size) !important;
+}
+#tradingview-left-toolbar,#tradingview-right-icon-bar {padding-top:1px !important;padding-bottom:0 !important}
+#tradingview-left-toolbar #left-toolbar-layout-controls {flex:0 0 var(--plutrade-bar-size) !important}
+#tradingview-left-toolbar #left-toolbar-reset {bottom:calc(var(--plutrade-bar-size) + 2px)}
+#chart-corner-controls,#plutrade-mobile-price-axis-corner {
+  width:var(--plutrade-bar-size) !important;height:var(--plutrade-bar-size) !important;
+}
+#plutrade-mobile-price-axis,#chart-quote-currency-anchor {width:var(--plutrade-bar-size) !important}
+#plutrade-native-chart-canvas {width:calc(100% - var(--plutrade-bar-size)) !important}
+#plutrade-mobile-price-axis {height:calc(100% - var(--plutrade-bar-size)) !important}
+#right-sidebar-content-pane {max-width:calc(100vw - 2 * var(--plutrade-bar-size))}
+#paper-account-tabs {flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:2px;padding-inline:3px}
+#paper-account-tabs button {flex-shrink:0;white-space:nowrap;padding-block:1px;line-height:14px}
+#paper-account-market-row {
+  box-sizing:border-box;height:var(--plutrade-bar-size);min-height:var(--plutrade-bar-size);
+  flex-shrink:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding-block:0;gap:4px;
+}
+#paper-account-market-row > * {flex-shrink:0;white-space:nowrap;overflow-wrap:normal}
+#paper-account-market-row button {padding-block:1px;line-height:14px}
+#paper-account-header {padding-block:0;gap:3px}
+#paper-account-selector > button {max-height:var(--plutrade-bar-control-size);padding-block:1px}
+@media (min-width:768px) and (hover:hover) and (pointer:fine) {
+  #paper-account-header {min-height:var(--plutrade-bar-size);flex-wrap:nowrap}
+  #paper-account-summary-row {display:flex;min-width:0;flex:1 1 auto;overflow-x:auto;white-space:nowrap;gap:6px}
+  #paper-account-summary-row > span {flex-shrink:0}
 }

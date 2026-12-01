@@ -169,7 +169,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = React.memo(({
       const dock=dockRef.current?.getBoundingClientRect();
       if(!dock)return;
       const vw=window.innerWidth,vh=window.innerHeight;
-      const width=Math.max(0,Math.min(320,vw*0.82,vw-58,dock.left-28));
+      const railSize=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--plutrade-bar-size'))||24;
+      const width=Math.max(0,Math.min(320,vw*0.82,vw-railSize*2,dock.left-railSize));
       const top=Math.max(0,Math.min(vh,dock.top));
       const height=Math.max(0,Math.min(vh,dock.bottom)-top);
       const left=Math.max(0,Math.min(vw-width,dock.left-width));

@@ -756,7 +756,7 @@ test('mobile top header, native time scale, custom price rail and order bar are 
       const rail=box('plutrade-mobile-price-axis');
       const corner=box('plutrade-mobile-price-axis-corner');
       return {
-        order,header,ticker,interval,priceWidth:rail.width,
+        order,header,ticker,interval,priceWidth:rail.width,leftWidth:box('tradingview-left-toolbar').width,rightWidth:box('tradingview-right-dock').width,
         timeHeight:nativeTimeAxis?.height??-1,
         chartToRailGap:rail.left-canvas.getBoundingClientRect().right,
         cornerWidth:corner.width,cornerHeight:corner.height,
@@ -767,7 +767,7 @@ test('mobile top header, native time scale, custom price rail and order bar are 
     const target=sizes.order;
     expect(target).toBeGreaterThanOrEqual(23);
     expect(target).toBeLessThanOrEqual(25);
-    for(const key of ['header','ticker','interval','priceWidth','timeHeight','cornerWidth','cornerHeight'] as const){
+    for(const key of ['header','ticker','interval','priceWidth','timeHeight','cornerWidth','cornerHeight','leftWidth','rightWidth'] as const){
       expect(Math.abs(sizes[key]-target),`${key} mismatch at ${size.width}x${size.height}`).toBeLessThanOrEqual(1);
     }
     expect(Math.abs(sizes.chartToRailGap)).toBeLessThanOrEqual(1);
@@ -1287,8 +1287,8 @@ test('desktop shares mobile left and right rails and viewport drawer geometry',a
     const right=page.locator('#tradingview-right-icon-bar');
     await expect(left).toBeVisible();
     await expect(right).toBeVisible();
-    expect(Math.abs((await left.boundingBox())!.width-27)).toBeLessThan(1);
-    expect(Math.abs((await right.boundingBox())!.width-28)).toBeLessThan(1);
+    expect(Math.abs((await left.boundingBox())!.width-24)).toBeLessThan(1);
+    expect(Math.abs((await right.boundingBox())!.width-24)).toBeLessThan(1);
     const sizes=await right.locator('[data-right-rail-button]').evaluateAll(nodes=>nodes.map(node=>{
       const r=node.getBoundingClientRect();return {width:r.width,height:r.height};
     }));
@@ -1395,4 +1395,25 @@ test('quick entry uses saved settings without opening the full order ticket',asy
  await quick.getByRole('button',{name:'Close quick entry'}).click();
  await page.getByRole('button',{name:'Order',exact:true}).click();
  await expect(page.getByRole('dialog',{name:'Paper Trading order entry'})).toBeVisible();
+});
+
+test('desktop workspace bars and both native chart axes use the bottom button strip thickness',async({browser},testInfo)=>{
+ const context=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:{width:1440,height:900},isMobile:false,hasTouch:false});
+ try{
+  const page=await context.newPage();await isolateExternalFeeds(page);await page.goto('./');
+  await expect(page.locator('#plutrade-mobile-price-axis').first()).toBeVisible();
+  for(const viewport of [{width:1440,height:900},{width:1024,height:640},{width:800,height:500}]){
+   await page.setViewportSize(viewport);
+   await expect.poll(()=>page.evaluate(()=>{
+    const rect=(id:string)=>document.getElementById(id)!.getBoundingClientRect();
+    const rows=document.querySelectorAll('#plutrade-native-chart-canvas table tr');
+    const target=rect('plutrade-mobile-trade-controls').height;
+    const sizes=[rect('tradingview-top-navbar').height,rect('tradingview-bottom-bar').height,
+      rect('tradingview-left-toolbar').width,rect('tradingview-right-dock').width,
+      rect('plutrade-mobile-price-axis').width,rect('plutrade-mobile-price-axis-corner').height,
+      rows[rows.length-1]?.getBoundingClientRect().height??0];
+    return Math.max(...sizes.map(v=>Math.abs(v-target)));
+   })).toBeLessThanOrEqual(1);
+  }
+ }finally{await context.close();}
 });
