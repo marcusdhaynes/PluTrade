@@ -169,7 +169,7 @@ export function amendPendingPaperOrder(
   // Reject implicit immediately-executable limit replacements. A new marketable
   // entry must use the reviewed order ticket, not a side-effect of the edit form.
   if(existing.kind==='limit'){
-    const executable=paperQuotePrice(input.settings,asset,existing.side,'entry',now);
+    const executable=paperQuotePrice(input.settings,asset,existing.side,'entry',at);
     if(existing.side==='Long'?change.price>=executable:change.price<=executable)
       throw new Error('Marketable replacement: cancel and submit through the reviewed order ticket.');
   }
