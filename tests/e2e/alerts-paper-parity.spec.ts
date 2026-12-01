@@ -100,7 +100,7 @@ test('paper order amendment validates marketability, maintains reserved margin a
   await page.goto('./');
   await page.locator('#mobile-active-account-btn').click();
   await page.getByRole('button',{name:'Manage Accounts',exact:true}).click();
-  await expect(page.getByText(/Live reference 105/)).toBeVisible();
+  await expect(page.locator('#paper-account-live-price')).toContainText(/Live Price: 105/);
   // Writer ownership uses an asynchronous Web Locks lease. Without this
   // readiness gate, an early click can race read-only startup and flake.
   await expect(page.getByRole('button',{name:'Create order'})).toBeEnabled();

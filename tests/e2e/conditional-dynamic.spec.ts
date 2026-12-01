@@ -72,6 +72,7 @@ test('paper order ticket offers a mutually exclusive dynamic ATR stop with tunab
   await page.getByRole('button',{name:'Create order'}).click();
   const ticket=page.getByRole('dialog',{name:'Paper Trading order entry'});
   await expect(ticket).toBeVisible();
+  await ticket.getByRole('button',{name:'Exits',exact:true}).click();
   const dynamic=ticket.getByRole('switch',{name:'Enable dynamic ATR trailing stop'});
   await dynamic.click();
   await expect(dynamic).toHaveAttribute('aria-checked','true');

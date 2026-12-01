@@ -81,7 +81,7 @@ import {loadRiskPolicy,saveRiskPolicy,evaluateRiskPolicy} from './services/riskC
 import {updateFeedHealth,type MarketEvent,type FeedHealth} from './services/marketEvents';
 import {createPaperWriterLease} from './services/paperTabOwnership';
 import {loadWatchlists,persistWatchlists,isWatchlistStorageBlocked,readWatchlistBackupRaw,WATCHLIST_KEY,WATCHLIST_LEGACY_KEY} from './services/watchlistStorage';
-import { emptyPaperPortfolio, closePaperPosition, updatePaperStops, updatePaperTargetLevels, enableTrailingPaperStop, disableTrailingPaperStop, isFreshPaperQuote, accountLeverage, paperCommission, paperExecutionPrice, configurePaperPortfolio, type PaperPortfolio, type PaperSettings } from './services/paperTrading';
+import { emptyPaperPortfolio, closePaperPosition, updatePaperStops, updatePaperTargetLevels, enableTrailingPaperStop, disableTrailingPaperStop, isFreshPaperQuote, accountLeverage, paperCommission, paperExecutionPrice, paperQuotePrice, configurePaperPortfolio, type PaperPortfolio, type PaperSettings } from './services/paperTrading';
 import { loadPaperAccounts, savePaperAccounts, updateActivePaperAccount, createPaperAccountRecord, initialPaperAccounts,isPaperStorageBlocked,PAPER_ACCOUNTS_STORAGE_KEY, type PaperAccountsState } from './services/paperAccounts';
 
 const assetIdentity = marketIdentity;
@@ -1623,7 +1623,7 @@ export default function App() {
         // disconnected. Never allow the previous live tick to authorize an order.
         const realStream=status.connected&&(status.provider.includes('live WebSocket')||status.provider.includes('ticker-only WebSocket'));
         if(!realStream){
-          setActiveAsset(prev=>({...prev,streamConnected:false,
+          setActiveAsset(prev=>({...prev,executionBook:undefined,streamConnected:false,
             quoteStatus:prev.quoteStatus==='live'?'delayed':prev.quoteStatus,quoteOrigin:prev.quoteOrigin?'snapshot':undefined}));
           setAssets(prev=>prev.map(asset=>assetIdentity(asset)===assetIdentity(activeAsset)?
             {...asset,streamConnected:false,quoteStatus:asset.quoteStatus==='live'?'delayed':asset.quoteStatus,quoteOrigin:asset.quoteOrigin?'snapshot':undefined}:asset));
@@ -1938,18 +1938,18 @@ export default function App() {
   const closeQuantity=Number(closeReviewQty);
   const closeValid=!!closeReviewPosition && Number.isFinite(closeQuantity) &&
     closeQuantity>0 && closeQuantity<=closeReviewPosition.qty &&
+    matchesExactMarket(closeReviewPosition,activeAsset)&&isFreshPaperQuote(activeAsset)&&
     !!closeReviewPosition.lastMarkedAt && Date.now()>=closeReviewPosition.lastMarkedAt &&
     Date.now()-closeReviewPosition.lastMarkedAt<30000;
+  const closePreviewPrice=closeReviewPosition&&matchesExactMarket(closeReviewPosition,activeAsset)?paperQuotePrice(paperPortfolio.settings,activeAsset,closeReviewPosition.side,'exit'):0;
   const closePreviewFee=closeReviewPosition&&Number.isFinite(closeQuantity)&&closeQuantity>0?
     paperCommission(paperPortfolio.settings,{
       category:closeReviewPosition.category||'crypto',
       marketType:closeReviewPosition.marketType||'spot',
-    },closeQuantity,paperExecutionPrice(paperPortfolio.settings,closeReviewPosition.currentPrice,
-      closeReviewPosition.side,'exit')):0;
+    },closeQuantity,closePreviewPrice):0;
   const closePreviewPnl=closeReviewPosition&&Number.isFinite(closeQuantity)?
     (closeReviewPosition.side==='Long'?1:-1)*
-    (paperExecutionPrice(paperPortfolio.settings,closeReviewPosition.currentPrice,closeReviewPosition.side,'exit')-
-      closeReviewPosition.entryPrice)*closeQuantity-closePreviewFee:0;
+    (closePreviewPrice-closeReviewPosition.entryPrice)*closeQuantity-closePreviewFee:0;
 
   return (
     <div
@@ -2315,7 +2315,7 @@ export default function App() {
               className="rounded border border-[#4c5668] px-3 py-1.5 text-xs">100%</button>
           </div>
           <div className="space-y-1.5 text-xs border-t border-[#373f4e] pt-3">
-            <div className="flex justify-between"><span>Last verified observed price</span><strong>{closeReviewPosition.currentPrice}</strong></div>
+            <div className="flex justify-between"><span>Estimated execution price</span><strong>{closePreviewPrice.toFixed(activeAsset.digits)}</strong></div>
             <div className="flex justify-between"><span>Est. closing commission</span><strong>{closePreviewFee.toFixed(4)} {paperPortfolio.settings.currency}</strong></div>
             <div className="flex justify-between"><span>Est. realized P&amp;L</span><strong className={closePreviewPnl>=0?'text-[#24c39b]':'text-[#fc8290]'}>{closePreviewPnl.toFixed(4)} {paperPortfolio.settings.currency}</strong></div>
           </div>

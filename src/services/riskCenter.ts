@@ -1,7 +1,7 @@
 import type {Asset} from '../types';
 import type {PaperOrderRequest} from './paperOrders';
 import type {PaperPortfolio} from './paperTrading';
-import {paperCommission,paperExecutionPrice} from './paperTrading';
+import {paperCommission,paperExecutionPrice,paperQuotePrice} from './paperTrading';
 export type RiskPolicy={
  enabled:boolean;killSwitch:boolean;
  maxRiskPerTradePct:number;maxGrossExposurePct:number;maxDailyLossPct:number;
@@ -62,7 +62,7 @@ export function evaluateRiskPolicy(p:PaperPortfolio,a:Asset,order:PaperOrderRequ
    order.kind==='market'?a.price:order.price;
  if(!Number.isFinite(grossOrderPrice)||!grossOrderPrice||grossOrderPrice<=0)
    return {allowed:false,reason:'Order has no valid reference price.'};
- const executionPrice=paperExecutionPrice(p.settings,grossOrderPrice,order.side,'entry');
+ const executionPrice=order.kind==='market'?paperQuotePrice(p.settings,a,order.side,'entry',now):paperExecutionPrice(p.settings,grossOrderPrice,order.side,'entry');
  if(!Number.isFinite(order.sl)||!order.sl||order.sl<=0)
    return {allowed:false,reason:'An explicit protective stop is required while risk limits are enabled.'};
  if(order.side==='Long'?order.sl>=executionPrice:order.sl<=executionPrice)

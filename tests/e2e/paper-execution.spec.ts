@@ -57,7 +57,7 @@ test('paper position close requires confirmation and permits partial execution',
   await page.getByRole('button',{name:'Manage Accounts',exact:true}).click();
   await expect(page.getByRole('button',{name:'Select Paper Trading account'})).toContainText('Position QA');
   await expect(page.getByRole('button',{name:'Create order'})).toBeEnabled();
-  await expect(page.getByText(/Live reference 105/)).toBeVisible();
+  await expect(page.locator('#paper-account-live-price')).toContainText(/Live Price: 105/);
   await page.getByTitle('Close at latest verified price').click();
   const dialog=page.getByRole('dialog',{name:'Review paper position close'});
   await expect(dialog).toBeVisible();

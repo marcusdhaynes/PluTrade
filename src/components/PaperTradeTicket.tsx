@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useState,useRef} from 'react';
 import {X,ChevronDown,ChevronUp,Plus,ArrowLeftRight,Settings2,Info} from 'lucide-react';
 import type {Asset,OrderBookItem} from '../types';
 import type {PaperPortfolio} from '../services/paperTrading';
-import {accountLeverage,isFreshPaperQuote,paperCommission,paperQuotePrice} from '../services/paperTrading';
+import {accountLeverage,isFreshPaperQuote,paperCommission,paperQuotePrice,paperMarkPrice,freshExecutionBook} from '../services/paperTrading';
 import type {PaperOrderKind,PaperOrderRequest,PaperOrderSide,PaperTimeInForce,PaperExitMode} from '../services/paperOrders';
 import {estimatePaperQty,paperRiskSizedQty,exitPriceFromValue,exitValueFromPrice,withOrderReservations} from '../services/paperOrders';
 
@@ -144,6 +144,7 @@ export const PaperTradeTicket:React.FC<Props>=({open,onClose,asset,portfolio,onS
     return()=>window.removeEventListener('keydown',key);
   },[open,onClose]);
   const live=isFreshPaperQuote(asset);
+  const book=freshExecutionBook(asset);
   const mark=Number(asset.price);
   const tick=10**(-Math.min(Math.max(asset.digits||2,0),10));
   const triggerPrice=kind==='market'?paperQuotePrice(portfolio.settings,asset,side,'entry'):priceMode==='offset'?
@@ -225,7 +226,7 @@ export const PaperTradeTicket:React.FC<Props>=({open,onClose,asset,portfolio,onS
     setSizeMode(mode);setSizeMenu(false);
   };
   const validStopTrigger=(kind!=='stop'&&kind!=='stop-limit') ||
-    (side==='Long'?triggerPrice>mark:triggerPrice<mark);
+    (side==='Long'?triggerPrice>paperMarkPrice(asset,'Short'):triggerPrice<paperMarkPrice(asset,'Long'));
   const validQuickSizing=(sizeMode!=='equity'||fraction<=100)&&
     (sizeMode!=='cash'||fraction<=base.account.availableFunds)&&fraction>0;
   const canSubmit=!blocked&&live&&validQuickSizing&&qty>0&&Number.isFinite(qty)&&entry>0&&validStopTrigger&&
@@ -293,7 +294,7 @@ export const PaperTradeTicket:React.FC<Props>=({open,onClose,asset,portfolio,onS
             <span className="text-sm font-mono">{asset.quoteStatus!=='unavailable'&&asset.quoteUpdatedAt&&Number.isFinite(mark)&&mark>0?pct(mark):'—'}</span>
           </button>)}
         </div>
-        <p className="text-right text-[10px] text-[#959aa5] mt-1">Simulated entry at verified last trade, not guaranteed bid/ask</p>
+        <p className="text-right text-[10px] text-[#959aa5] mt-1">{book?'Simulated at observed bid/ask + configured slippage.':'No fresh verified depth · modeled last-trade execution.'}</p>
         <div className="grid grid-cols-4 mt-3 border-b-2 border-[#55565a]">
           {(['market','limit','stop','stop-limit'] as const).map(k=><button key={k} aria-pressed={kind===k} onClick={()=>{setKind(k);setPriceInput('');setLimitPriceInput('');setErrorLocal('');setReviewOpen(false);}}
             className={`text-xs py-2 capitalize border-b-2 -mb-[2px] ${k===kind?'border-[#f1f1f2] text-white':'border-transparent text-[#a3a4ac]'}`}>{k==='stop-limit'?'Stop-Limit':k[0].toUpperCase()+k.slice(1)}</button>)}
@@ -485,7 +486,7 @@ export const PaperTradeTicket:React.FC<Props>=({open,onClose,asset,portfolio,onS
           {tpEnabled&&risk>0&&<div className="flex justify-between"><span>Reward / Risk</span><span>{pct(rr)}×</span></div>}
         </div>
         <div className="mt-3 text-[10px] text-[#949ba9]">
-          Est. opening commission: {pct(fee)} {cash}. Market entries use last observed price; live price may change before submission.
+          Est. opening commission: {pct(fee)} {cash}. {book?'Market fills use observed bid/ask.':'Market fills use the modeled last trade.'} Prices may change before submission.
         </div>
         {(errorLocal||error)&&<p role="alert" className="mt-2 p-2 bg-[#431e29] rounded text-[11px] text-[#ffbbc5]">{errorLocal||error}</p>}
         {asset.currency!==cash&&<p className="text-[11px] text-[#efb578] mt-2">

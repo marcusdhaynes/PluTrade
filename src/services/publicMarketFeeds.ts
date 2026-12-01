@@ -1,7 +1,7 @@
 import type { Asset, OHLCV, Timeframe, TradeItem } from '../types';
 import { marketFetch } from './marketApi';
 import { candleBucketStart,resampleVerifiedCandles } from './candleTimeframes';
-import {createCoinbaseDepthState,acceptCoinbaseLevel2,coinbaseDepthRows} from './orderDepth';
+import {createCoinbaseDepthState,acceptCoinbaseLevel2,coinbaseDepthRows,coinbaseBestPrices} from './orderDepth';
 import {createTradeReplayGuard,marketEvent,parseCoinbaseMatchEvent,type MarketEvent,type MarketEventMetadata} from './marketEvents';
 
 export type PublicCallbacks = {
@@ -362,8 +362,6 @@ export function subscribePublicFeed(a: Asset, timeframe: Timeframe, cb: PublicCa
       bookDirty=false;
       lastBookBroadcast=Date.now();
       const rows=coinbaseDepthRows(coinbaseDepth);
-      const bid=rows.bids[0]?.price,ask=rows.asks[0]?.price;
-      bestBook=bid>0&&ask>=bid?{bid,ask,at:bookAt}:undefined;
       cb.onOrderBook(rows);
     }
     if(tradeTape.length){
@@ -428,8 +426,8 @@ export function subscribePublicFeed(a: Asset, timeframe: Timeframe, cb: PublicCa
             if ((raw.type === 'snapshot' || raw.type === 'l2update') &&
                 acceptCoinbaseLevel2(coinbaseDepth,raw,product)){
               bookDirty=true;bookAt=Date.now();
-              // Don't allow an old top-of-book to price a trade following an unprocessed update.
-              bestBook=undefined;
+              const best=coinbaseBestPrices(coinbaseDepth);
+              bestBook=best?{...best,at:bookAt}:undefined;
             }
             else if(raw.type === 'match' && raw.product_id === product) {
               const print=parseCoinbaseMatchEvent(raw,product);
@@ -461,7 +459,7 @@ export function subscribePublicFeed(a: Asset, timeframe: Timeframe, cb: PublicCa
           }
         } catch { /* Ignore other channel messages. */ }
       };
-      ws.onerror = () => { if (!stopped) status(false,'WebSocket unavailable · checking REST'); };
+      ws.onerror = () => {bestBook=undefined;if (!stopped) status(false,'WebSocket unavailable · checking REST'); };
       ws.onclose = () => {
         if (stopped) return;
         if(source==='coinbase'){
