@@ -194,9 +194,10 @@ test('drawing Delete and Alt shortcuts do not steal keystrokes from symbol searc
   await expect(entry).toHaveValue('BTC');
   await entry.press('Alt+h');
   await expect(entry).toBeFocused();
-  await expect(page.locator('#drawing-selected-bar')).toBeAttached();
+  await expect(page.locator('#drawing-selected-bar')).toHaveCount(0);
   await page.locator('#close-symbol-search-modal').click();
-  await expect(page.locator('#drawing-selected-bar')).toBeVisible();
+  await expect(page.locator('#drawing-selected-bar')).toHaveCount(0);
+  await expect(line).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -312,4 +313,48 @@ test('drawing dash edits do not reload market history or move the geometry',asyn
   await expect(program).toHaveCount(0);
   await selectDrawingLine(page,line,2);
   await expect(program).toBeVisible();
+});
+
+test('Shift snaps the live preview and saved endpoint without rounding to candle centers, outside click dismisses editors',async({page})=>{
+  await page.goto('./');
+  await expect(page.locator('#chart-data-recovery')).toHaveCount(0);
+  await page.getByTitle('Trend Line').click();
+  const overlay=page.locator('#tradingview-drawing-overlay');
+  const bounds=await overlay.boundingBox();
+  expect(bounds).toBeTruthy();
+  const x=bounds!.x+125,y=bounds!.y+115;
+  await page.mouse.click(x,y);
+  await page.mouse.move(x+93,y+64);
+  const preview=overlay.locator('[data-drawing-preview] line');
+  const diagonalError=(locator:Locator)=>locator.evaluate(el=>{
+    const l=el as SVGLineElement;
+    return Math.abs(Math.abs(l.x2.baseVal.value-l.x1.baseVal.value)-Math.abs(l.y2.baseVal.value-l.y1.baseVal.value));
+  });
+  await expect(preview).toBeVisible();
+  expect(await diagonalError(preview)).toBeGreaterThan(5);
+  await page.keyboard.down('Shift');
+  await expect.poll(()=>diagonalError(preview)).toBeLessThan(1.1);
+  await page.keyboard.up('Shift');
+  await expect.poll(()=>diagonalError(preview)).toBeGreaterThan(5);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(x+93,y+64);
+  await page.keyboard.up('Shift');
+  const line=overlay.locator('[data-drawing-type="trendline"] line:not([data-drawing-hit-area])').last();
+  await expect(line).toBeVisible();
+  expect(await diagonalError(line)).toBeLessThan(1.1);
+  const bar=page.locator('#drawing-selected-bar');
+  await expect(bar).toHaveCount(0);
+  await selectDrawingLine(page,line);
+  await expect(bar).toBeVisible();
+  await bar.getByRole('button',{name:'Drawing color',exact:true}).click();
+  await expect(bar.getByRole('dialog',{name:'Drawing color spectrum'})).toBeVisible();
+  await page.mouse.click(x+5,y+105);
+  await expect(bar).toHaveCount(0);
+  await selectDrawingLine(page,line);
+  await bar.getByRole('button',{name:'Drawing settings'}).click();
+  const program=page.locator('#conditional-order-builder-modal');
+  await expect(program).toBeVisible();
+  await page.mouse.click(x+5,y-45);
+  await expect(program).toHaveCount(0);
+  await expect(line).toBeVisible();
 });

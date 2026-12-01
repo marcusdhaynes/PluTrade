@@ -1687,13 +1687,13 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                   'regression_trend',
                 ].includes(activeTool)
               ) {
-                const curPt = getPointFromCoords(cursorPos.x, cursorPos.y);
+                const curPt = getPointFromCoords(cursorPos.x,cursorPos.y,lastPointer.current?.shiftKey);
                 const dPrice = curPt ? curPt.price - inProgressPoints[0].price : 0;
                 const pct = curPt && inProgressPoints[0].price !== 0
                   ? (dPrice / inProgressPoints[0].price * 100).toFixed(2) : '0.00';
                 const ang = (-Math.atan2(cursorPos.y - p0.y, cursorPos.x - p0.x) * 180 / Math.PI).toFixed(1);
                 return (
-                  <g>
+                  <g data-drawing-preview="true">
                     <line
                       x1={p0.x}
                       y1={p0.y}
@@ -1769,7 +1769,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
                       fill={currentColor} fillOpacity={0.15} stroke={currentColor}
                       strokeWidth={1.5} strokeDasharray="4 2"/>
                     {activeTool==='measure'&&(()=>{
-                      const current=getPointFromCoords(cursorPos.x,cursorPos.y);
+                      const current=getPointFromCoords(cursorPos.x,cursorPos.y,lastPointer.current?.shiftKey);
                       if(!current)return null;
                       const metrics=rulerMetrics(inProgressPoints[0],current,candles,priceDigits);
                       return <g>
@@ -1787,7 +1787,7 @@ export const DrawingOverlay: React.FC<DrawingOverlayProps> = ({
 
               // Fibonacci: live level preview
               if (activeTool === 'fibonacci') {
-                const cur = getPointFromCoords(cursorPos.x, cursorPos.y);
+                const cur = getPointFromCoords(cursorPos.x,cursorPos.y,lastPointer.current?.shiftKey);
                 const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
                 return (
                   <g>
