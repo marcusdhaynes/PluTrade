@@ -3,7 +3,7 @@ import type {Asset} from '../types';
 import {matchesExactMarket} from './marketIdentity';
 import {
   type PaperPortfolio,accountLeverage,isFreshPaperQuote,paperCommission,
-  placePaperPosition,markPaperPositions,recalculatePaperPortfolio,enableTrailingPaperStop,paperExecutionPrice,
+  placePaperPosition,markPaperPositions,recalculatePaperPortfolio,enableTrailingPaperStop,paperExecutionPrice,paperQuotePrice,paperMarkPrice,
 } from './paperTrading';
 
 export type PaperOrderSide='Long'|'Short';
@@ -65,9 +65,9 @@ export function withOrderValidation(p:PaperPortfolio,a:Asset,request:PaperOrderR
   if(!finitePositive(request.qty))throw new Error('Order size must be greater than zero.');
   const leverage=accountLeverage(p.settings,a);
   if(request.kind!=='market'&&!finitePositive(request.price??NaN))throw new Error('Enter a valid limit/stop trigger price.');
-  const price=request.kind==='market'?a.price:request.price!;
+  const price=request.kind==='market'?paperQuotePrice(p.settings,a,request.side,'entry',now):request.price!;
   if((request.kind==='stop'||request.kind==='stop-limit') &&
-     (request.side==='Long'?price<=a.price:price>=a.price))
+     (request.side==='Long'?price<=paperMarkPrice(a,'Short',now):price>=paperMarkPrice(a,'Long',now)))
     throw new Error('Stop entry must be above current price to buy or below to sell.');
   if(request.kind==='stop-limit'&&!finitePositive(request.limitPrice??NaN))
     throw new Error('Enter a positive stop-limit execution price.');
@@ -116,7 +116,7 @@ function applyPartialTargets(p:PaperPortfolio,levels:PaperPartialTarget[]|undefi
 }
 export function submitPaperOrder(p:PaperPortfolio,a:Asset,request:PaperOrderRequest,now=Date.now()):PaperPortfolio{
   const {leverage,price}=withOrderValidation(p,a,request,now);
-  const modeled=paperExecutionPrice(p.settings,a.price,request.side,'entry');
+  const modeled=paperQuotePrice(p.settings,a,request.side,'entry',now);
   const marketableLimit=request.kind==='limit' &&
     (request.side==='Long'?price>=modeled:price<=modeled);
   if(request.kind==='market'||marketableLimit){
@@ -169,7 +169,7 @@ export function amendPendingPaperOrder(
   // Reject implicit immediately-executable limit replacements. A new marketable
   // entry must use the reviewed order ticket, not a side-effect of the edit form.
   if(existing.kind==='limit'){
-    const executable=paperExecutionPrice(input.settings,asset.price,existing.side,'entry');
+    const executable=paperQuotePrice(input.settings,asset,existing.side,'entry',now);
     if(existing.side==='Long'?change.price>=executable:change.price<=executable)
       throw new Error('Marketable replacement: cancel and submit through the reviewed order ticket.');
   }
@@ -203,7 +203,8 @@ export function evaluatePaperOrders(p:PaperPortfolio,a:Asset,at=Date.now()):Pape
   const venue=a.source||a.exchange;
   for(const order of [...notExpired]){
     if(!matchesExactMarket(order,a))continue;
-    const triggerReached=order.side==='Long'?a.price>=order.price:a.price<=order.price;
+    const triggerReference=paperMarkPrice(a,order.side==='Long'?'Short':'Long',at);
+    const triggerReached=order.side==='Long'?triggerReference>=order.price:triggerReference<=order.price;
     const triggered=order.kind==='stop-limit' && (order.status==='triggered'||triggerReached);
     if(order.kind==='stop-limit' && triggered && order.status!=='triggered'){
       // Once activated, a stop-limit becomes a resting limit order. It must
@@ -211,7 +212,7 @@ export function evaluatePaperOrders(p:PaperPortfolio,a:Asset,at=Date.now()):Pape
       next=recordEvent({...next,pendingOrders:pendingFor(next).map(o=>o.id===order.id?{...o,status:'triggered'}:o)},order,'activated',at);
     }
     const limit=order.kind==='stop-limit'?order.limitPrice!:order.price;
-    const executionCandidate=paperExecutionPrice(next.settings,a.price,order.side,'entry');
+    const executionCandidate=paperQuotePrice(next.settings,a,order.side,'entry',at);
     const limitReached=order.side==='Long'?executionCandidate<=limit:executionCandidate>=limit;
     const hit=order.kind==='limit'?limitReached:
       order.kind==='stop'?triggerReached:(triggered&&limitReached);

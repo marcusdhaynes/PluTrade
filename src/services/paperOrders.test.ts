@@ -158,3 +158,26 @@ assert.equal(auditExpired.orderEvents?.[0].action,'expired');
 assert.equal(auditExpired.pendingOrders?.length,0);
 assert.equal(activated.orderEvents?.[0].action,'activated');
 console.log('Order lifecycle audit passed: submit, stop activation, fills, cancellation and expiry.');
+
+/** Bid/ask fills and marks, independent of the last trade; stale depth must not authorize a fill. */
+const bookQuote:Asset={...asset,executionBook:{bid:99,ask:101,at:now}};
+const bookLong=submitPaperOrder(empty,bookQuote,{side:'Long',kind:'market',qty:2},now);
+approx(bookLong.positions[0].entryPrice,101);
+approx(bookLong.positions[0].currentPrice,99);
+approx(bookLong.account.unrealizedPnL,-4);
+const bookShort=submitPaperOrder(empty,bookQuote,{side:'Short',kind:'market',qty:2},now);
+approx(bookShort.positions[0].entryPrice,99);
+approx(bookShort.account.unrealizedPnL,-4);
+const bookPending=submitPaperOrder(empty,bookQuote,{side:'Long',kind:'limit',qty:1,price:100},now);
+assert.equal(bookPending.positions.length,0);
+const freshWide={...fresh(99,now+1000),executionBook:{bid:98,ask:102,at:now+1000}};
+assert.equal(evaluatePaperOrders(bookPending,freshWide,now+1000).positions.length,0);
+const freshNarrow={...fresh(100,now+2000),executionBook:{bid:99,ask:100,at:now+2000}};
+approx(evaluatePaperOrders(bookPending,freshNarrow,now+2000).positions[0].entryPrice,100);
+const staleBook={...fresh(100,now+6000),executionBook:bookQuote.executionBook};
+approx(submitPaperOrder(empty,staleBook,{side:'Long',kind:'market',qty:1},now+6000).positions[0].entryPrice,100);
+const bracket=submitPaperOrder(empty,bookQuote,{side:'Long',kind:'market',qty:1,tp:105,sl:95},now);
+const hit={...fresh(100,now+1000),executionBook:{bid:94,ask:101,at:now+1000}};
+const stopped=evaluatePaperOrders(bracket,hit,now+1000);
+assert.equal(stopped.positions.length,0);approx(stopped.fills[0].price,94);
+console.log('Observed bid/ask execution, side-specific marks, limit protection, stale depth fallback and protective stops passed.');

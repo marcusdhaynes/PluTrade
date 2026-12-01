@@ -40,6 +40,8 @@ export interface Asset {
   /** Provenance of the displayed quote; bundled example values are not live quotes. */
   quoteStatus?: 'live' | 'delayed' | 'unavailable';
   quoteUpdatedAt?: number;
+  /** Exact-market observed best bid/ask, supplied only by a verified depth feed. */
+  executionBook?: {bid:number;ask:number;at:number};
   quoteOrigin?: 'stream'|'ticker'|'snapshot';
   /** Explicitly false when the subscribed live feed has disconnected or fallen back to REST. */
   streamConnected?: boolean;

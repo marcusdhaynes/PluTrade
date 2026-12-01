@@ -318,7 +318,7 @@ export function generateLiveTrade(currentPrice: number): TradeItem {
 }
 
 export interface LiveMarketCallbacks {
-  onPriceUpdate: (price: number, change24h?: number, changePercent24h?: number, origin?: 'stream'|'ticker'|'snapshot') => void;
+  onPriceUpdate: (price: number, change24h?: number, changePercent24h?: number, origin?: 'stream'|'ticker'|'snapshot', book?:Asset['executionBook']) => void;
   onMarketEvent?: (event:MarketEvent)=>void;
   onCandleTick: (candle: OHLCV, isClosed: boolean) => void;
   onOrderBook: (book: { bids: OrderBookItem[]; asks: OrderBookItem[] }) => void;

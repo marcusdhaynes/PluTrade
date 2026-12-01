@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useState,useRef} from 'react';
 import {X,ChevronDown,ChevronUp,Plus,ArrowLeftRight,Settings2,Info} from 'lucide-react';
 import type {Asset,OrderBookItem} from '../types';
 import type {PaperPortfolio} from '../services/paperTrading';
-import {accountLeverage,isFreshPaperQuote,paperCommission} from '../services/paperTrading';
+import {accountLeverage,isFreshPaperQuote,paperCommission,paperQuotePrice} from '../services/paperTrading';
 import type {PaperOrderKind,PaperOrderRequest,PaperOrderSide,PaperTimeInForce,PaperExitMode} from '../services/paperOrders';
 import {estimatePaperQty,paperRiskSizedQty,exitPriceFromValue,exitValueFromPrice,withOrderReservations} from '../services/paperOrders';
 
@@ -146,7 +146,7 @@ export const PaperTradeTicket:React.FC<Props>=({open,onClose,asset,portfolio,onS
   const live=isFreshPaperQuote(asset);
   const mark=Number(asset.price);
   const tick=10**(-Math.min(Math.max(asset.digits||2,0),10));
-  const triggerPrice=kind==='market'?mark:priceMode==='offset'?
+  const triggerPrice=kind==='market'?paperQuotePrice(portfolio.settings,asset,side,'entry'):priceMode==='offset'?
     mark+Number(priceInput)*tick:Number(priceInput);
   const entry=kind==='stop-limit'?Number(limitPriceInput):triggerPrice;
   const base=withOrderReservations(portfolio);

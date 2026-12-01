@@ -61,6 +61,24 @@ export function paperExecutionPrice(settings:PaperSettings,rawPrice:number,side:
   const sign=(side==='Long')===(action==='entry')?1:-1;
   return rawPrice*(1+sign*(halfSpread+slippage)/10000);
 }
+/** A book may only be used while both the trade and exact-market depth are fresh.
+ * Without verified depth the existing explicitly modeled last-price fill applies. */
+export function freshExecutionBook(asset:Asset,at=Date.now()){
+  const b=asset.executionBook;
+  return isFreshPaperQuote(asset,at)&&b&&Number.isFinite(b.bid)&&Number.isFinite(b.ask)&&
+    b.bid>0&&b.ask>=b.bid&&Number.isFinite(b.at)&&at>=b.at&&at-b.at<5000?b:undefined;
+}
+export function paperQuotePrice(settings:PaperSettings,asset:Asset,side:'Long'|'Short',action:'entry'|'exit',at=Date.now()){
+  const book=freshExecutionBook(asset,at);
+  if(!book)return paperExecutionPrice(settings,asset.price,side,action);
+  // Real spread is already reflected in bid/ask; only optional slippage is added.
+  const buy=(side==='Long')===(action==='entry');
+  return (buy?book.ask:book.bid)*(1+(buy?1:-1)*(settings.execution?.slippageBps||0)/10000);
+}
+export function paperMarkPrice(asset:Asset,side:'Long'|'Short',at=Date.now()){
+  const book=freshExecutionBook(asset,at);
+  return book?(side==='Long'?book.bid:book.ask):asset.price;
+}
 export interface PaperFill {
   id: string; positionId: string; symbol: string; exchange: string;
   side: 'Buy' | 'Sell'; quantity: number; price: number;
@@ -119,7 +137,7 @@ export function placePaperPosition(
   const permitted=accountLeverage(input.settings,asset);
   // Leverage is defined by the account, not by the individual order ticket.
   if (leverage!==permitted)throw new Error('Leverage must match this paper account’s '+permitted+'× '+marketPaperCategory(asset)+' setting.');
-  const fillPrice=paperExecutionPrice(input.settings,asset.price,side,'entry');
+  const fillPrice=paperQuotePrice(input.settings,asset,side,'entry',at);
   if (tp !== undefined && (!Number.isFinite(tp) || tp <= 0 || (side==='Long' ? tp <= fillPrice : tp >= fillPrice)))
     throw new Error('Take profit must be above entry for a long or below entry for a short.');
   if (sl !== undefined && (!Number.isFinite(sl) || sl <= 0 || (side==='Long' ? sl >= fillPrice : sl <= fillPrice)))
@@ -133,7 +151,7 @@ export function placePaperPosition(
   const position: PaperPosition = {
     id, symbol: asset.symbol, exchange: asset.source || asset.exchange,
     side, qty: quantity, leverage, category:asset.category, marketType:asset.marketType,
-    chainId:asset.chainId,pairAddress:asset.pairAddress,entryPrice: fillPrice, currentPrice: asset.price,
+    chainId:asset.chainId,pairAddress:asset.pairAddress,entryPrice: fillPrice, currentPrice: paperMarkPrice(asset,side,at),
     unrealizedPnL: 0, unrealizedPnLPct: 0, tp, sl, openedAt: at, lastMarkedAt: at,
   };
   return recalculatePaperPortfolio({...portfolio,
@@ -148,12 +166,12 @@ export function placePaperPosition(
   });
 }
 export function closePaperPosition(
-  input: PaperPortfolio,id: string,marketPrice?: number,quantity?: number,at=Date.now()
+  input: PaperPortfolio,id: string,marketPrice?: number,quantity?: number,at=Date.now(),quote?:Asset
 ): PaperPortfolio {
   const p = input.positions.find(x=>x.id===id);
   if (!p) return input;
   const observedPrice=marketPrice??p.currentPrice;
-  const price=paperExecutionPrice(input.settings,observedPrice,p.side,'exit');
+  const price=quote&&matchesExactMarket(p,quote)&&isFreshPaperQuote(quote,at)?paperQuotePrice(input.settings,quote,p.side,'exit',at):paperExecutionPrice(input.settings,observedPrice,p.side,'exit');
   if (!Number.isFinite(price) || price <= 0) throw new Error('A valid market price is required to close.');
   const qty = quantity === undefined ? p.qty : quantity;
   if (!Number.isFinite(qty) || qty <= 0 || qty > p.qty) throw new Error('Invalid closing quantity.');
@@ -164,7 +182,7 @@ export function closePaperPosition(
     account: {...input.account, balance:input.account.balance+realized-fee,
       realizedPnL:input.account.realizedPnL+realized-fee },
     positions: remaining < 1e-10 ? input.positions.filter(x=>x.id!==id) :
-      input.positions.map(x=>x.id===id?{...x,qty:remaining,currentPrice:observedPrice}:x),
+      input.positions.map(x=>x.id===id?{...x,qty:remaining,currentPrice:quote?paperMarkPrice(quote,p.side,at):observedPrice}:x),
     fills:[{id:'close-'+at+'-'+Math.random().toString(36).slice(2,8),
       positionId:id,symbol:p.symbol,exchange:p.exchange,
       side:p.side==='Long'?'Sell':'Buy',quantity:qty,price,fee,realizedPnL:realized-fee,
@@ -220,44 +238,46 @@ export function markPaperPositions(input:PaperPortfolio,asset:Asset,at=Date.now(
   if(!input.positions.some(p=>matchesExactMarket(p,asset)))return input;
   let next:PaperPortfolio={...input,positions:input.positions.map(p=>{
     if(!matchesExactMarket(p,asset))return p;
+    const mark=paperMarkPrice(asset,p.side,at);
     if(p.dynamicTrailing?.intrabar){
       const atr=p.dynamicTrailing.atr;
-      const distance=atr&&Number.isFinite(atr)&&atr>0?atr*p.dynamicTrailing.multiplier:asset.price*0.01;
-      const proposed=p.side==='Long'?asset.price-distance:asset.price+distance;
+      const distance=atr&&Number.isFinite(atr)&&atr>0?atr*p.dynamicTrailing.multiplier:mark*0.01;
+      const proposed=p.side==='Long'?mark-distance:mark+distance;
       const sl=Number.isFinite(proposed)&&proposed>0?(p.sl===undefined?proposed:
         p.side==='Long'?Math.max(p.sl,proposed):Math.min(p.sl,proposed)):p.sl;
-      return {...p,currentPrice:asset.price,lastMarkedAt:at,sl};
+      return {...p,currentPrice:mark,lastMarkedAt:at,sl};
     }
-    if(!p.trailingPercent)return {...p,currentPrice:asset.price,lastMarkedAt:at};
+    if(!p.trailingPercent)return {...p,currentPrice:mark,lastMarkedAt:at};
     const anchor=p.side==='Long'?
-      Math.max(p.trailingAnchor||p.currentPrice,asset.price):
-      Math.min(p.trailingAnchor||p.currentPrice,asset.price);
+      Math.max(p.trailingAnchor||p.currentPrice,mark):
+      Math.min(p.trailingAnchor||p.currentPrice,mark);
     const proposed=p.side==='Long'?anchor*(1-p.trailingPercent/100):
       anchor*(1+p.trailingPercent/100);
     const sl=p.sl===undefined?proposed:
       p.side==='Long'?Math.max(p.sl,proposed):Math.min(p.sl,proposed);
-    return {...p,currentPrice:asset.price,lastMarkedAt:at,trailingAnchor:anchor,sl};
+    return {...p,currentPrice:mark,lastMarkedAt:at,trailingAnchor:anchor,sl};
   })};
   next=recalculatePaperPortfolio(next);
   // Execute TP/SL on the real observed tick (not an optimistic assumed fill).
   for(const p of [...next.positions]){
     if(!matchesExactMarket(p,asset))continue;
-    const hitSL=p.sl!==undefined&&(p.side==='Long'?asset.price<=p.sl:asset.price>=p.sl);
-    if(hitSL){next=closePaperPosition(next,p.id,asset.price,undefined,at);continue;}
+    const mark=paperMarkPrice(asset,p.side,at);
+    const hitSL=p.sl!==undefined&&(p.side==='Long'?mark<=p.sl:mark>=p.sl);
+    if(hitSL){next=closePaperPosition(next,p.id,asset.price,undefined,at,asset);continue;}
     if(p.tpLevels?.length){
       for(const level of p.tpLevels){
-        const hit=p.side==='Long'?asset.price>=level.price:asset.price<=level.price;
+        const hit=p.side==='Long'?mark>=level.price:mark<=level.price;
         const current=next.positions.find(x=>x.id===p.id);
         if(!hit||!current)continue;
         const quantity=Math.min(current.qty,level.quantity);
         if(quantity<=0)continue;
-        next=closePaperPosition(next,p.id,asset.price,quantity,at);
+        next=closePaperPosition(next,p.id,asset.price,quantity,at,asset);
         next={...next,positions:next.positions.map(q=>q.id===p.id?
           {...q,tpLevels:q.tpLevels?.filter(x=>x.id!==level.id)}:q)};
       }
     }else{
-      const hitTP=p.tp!==undefined&&(p.side==='Long'?asset.price>=p.tp:asset.price<=p.tp);
-      if(hitTP)next=closePaperPosition(next,p.id,asset.price,undefined,at);
+      const hitTP=p.tp!==undefined&&(p.side==='Long'?mark>=p.tp:mark<=p.tp);
+      if(hitTP)next=closePaperPosition(next,p.id,asset.price,undefined,at,asset);
     }
   }
   return next;

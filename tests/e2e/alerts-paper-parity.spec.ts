@@ -98,7 +98,8 @@ test('paper order amendment validates marketability, maintains reserved margin a
     }));
   });
   await page.goto('./');
-  await page.getByRole('button',{name:/Paper Trading/}).first().click();
+  await page.locator('#mobile-active-account-btn').click();
+  await page.getByRole('button',{name:'Manage Accounts',exact:true}).click();
   await expect(page.getByText(/Live reference 105/)).toBeVisible();
   // Writer ownership uses an asynchronous Web Locks lease. Without this
   // readiness gate, an early click can race read-only startup and flake.

@@ -595,15 +595,15 @@ export default function App() {
         }else if(order.action==='exit_long'||order.action==='exit_short'){
           const expected=order.action==='exit_long'?'Long':'Short';
           if(!match||match.side!==expected)throw new Error('No matching position to close.');
-          next=withOrderReservations(closePaperPosition(next,match.id,market.price));
+          next=withOrderReservations(closePaperPosition(next,match.id,market.price,undefined,Date.now(),market));
         }else if(order.action==='tp'){
           if(!match)throw new Error('No position for take profit.');
-          next=withOrderReservations(closePaperPosition(next,match.id,market.price));
+          next=withOrderReservations(closePaperPosition(next,match.id,market.price,undefined,Date.now(),market));
         }else if(order.action==='reduce_position'){
           if(!match)throw new Error('No position to reduce.');
           const percent=Number(spec.reducePercent)||50;
           if(percent<=0||percent>100)throw new Error('Invalid reduction percentage.');
-          next=withOrderReservations(closePaperPosition(next,match.id,market.price,match.qty*percent/100));
+          next=withOrderReservations(closePaperPosition(next,match.id,market.price,match.qty*percent/100,Date.now(),market));
         }else if(order.action==='sl_set'){
           if(!match)throw new Error('No position to protect.');
           const value=spec.slPrice||(spec.slPercent?
@@ -704,11 +704,11 @@ export default function App() {
             lastSignalAt=signal.candleTime;pending=signal;
           }
         },
-        onPriceUpdate:(price,_ch,_pct,origin)=>{
+        onPriceUpdate:(price,_ch,_pct,origin,executionBook)=>{
           if(cancelled||origin!=='stream'||!pending||!Number.isFinite(price)||price<=0)return;
           const signal=pending;pending=undefined;
           const at=Date.now();
-          executeObservedTick({...market,price,quoteStatus:'live',
+          executeObservedTick({...market,price,executionBook,quoteStatus:'live',
             quoteUpdatedAt:at,streamConnected:true},at,[],signal);
         },
         onMarketEvent:recordFeedEvent,
@@ -794,9 +794,9 @@ export default function App() {
       const market=marketCatalogRef.current.find(asset=>marketIdentity(asset)===key);
       if(!market)continue;
       unsubs.push(subscribeRealMarketData(market,'1m',{
-        onPriceUpdate:(price,_change,_percent,origin)=>{
+        onPriceUpdate:(price,_change,_percent,origin,executionBook)=>{
           if(stopped||origin!=='stream'||!Number.isFinite(price)||price<=0)return;
-          const at=Date.now(),quote:Asset={...market,price,quoteStatus:'live',quoteUpdatedAt:at,streamConnected:true};
+          const at=Date.now(),quote:Asset={...market,price,executionBook,quoteStatus:'live',quoteUpdatedAt:at,streamConnected:true};
           const hits=processPriceAlertTick(market,price,at);
           executeObservedTick(quote,at,hits);
         },
@@ -1525,7 +1525,7 @@ export default function App() {
     // 4. Subscribe to Real Market Data (Binance WebSocket for crypto, high-precision feed for others)
     const unsubscribe = subscribeRealMarketData(activeAsset, activeTimeframe, {
       onMarketEvent:recordFeedEvent,
-      onPriceUpdate: (newPrice, change24h, changePercent24h, origin='snapshot') => {
+      onPriceUpdate: (newPrice, change24h, changePercent24h, origin='snapshot',executionBook) => {
         if (isCancelled) return;
 
         const now = Date.now();
@@ -1556,6 +1556,7 @@ export default function App() {
           return {
             ...prev,
             price: newPrice,
+            executionBook:origin==='stream'?executionBook:undefined,
             change24h: updatedChange,
             changePercent24h: updatedChangePct,
             high24h: Math.max(prev.high24h, newPrice),
@@ -1568,7 +1569,7 @@ export default function App() {
         });
 
         if(origin==='stream'){
-          const quote:Asset={...activeAsset,price:newPrice,quoteStatus:'live',quoteUpdatedAt:now,streamConnected:true};
+          const quote:Asset={...activeAsset,price:newPrice,executionBook,quoteStatus:'live',quoteUpdatedAt:now,streamConnected:true};
           executeObservedTick(quote,now,alertEvents);
         }
         // Throttle secondary UI updates to 150ms to keep render cycles smooth and light
@@ -1668,7 +1669,7 @@ export default function App() {
       return;
     }
     try {
-      setPaperPortfolio(previous=>closeWithProtection(previous,id,p.currentPrice,quantity));
+      setPaperPortfolio(previous=>closeWithProtection(previous,id,activeAsset.price,quantity,Date.now(),activeAsset));
       setCloseReviewId(null);
       setPaperError('');
       setActiveNotification({id:String(Date.now()),message:`Simulated close: ${quantity??p.qty} ${p.symbol} at ${p.currentPrice}`,type:'info'});

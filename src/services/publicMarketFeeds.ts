@@ -5,7 +5,7 @@ import {createCoinbaseDepthState,acceptCoinbaseLevel2,coinbaseDepthRows} from '.
 import {createTradeReplayGuard,marketEvent,parseCoinbaseMatchEvent,type MarketEvent,type MarketEventMetadata} from './marketEvents';
 
 export type PublicCallbacks = {
-  onPriceUpdate: (price: number, change?: number, changePct?: number, origin?: 'stream'|'ticker'|'snapshot') => void;
+  onPriceUpdate: (price: number, change?: number, changePct?: number, origin?: 'stream'|'ticker'|'snapshot',book?:Asset['executionBook']) => void;
   onMarketEvent?: (event:MarketEvent)=>void;
   onCandleTick: (candle: OHLCV, isClosed: boolean) => void;
   onOrderBook: (book: { bids: any[]; asks: any[] }) => void;
@@ -314,7 +314,8 @@ export function subscribePublicFeed(a: Asset, timeframe: Timeframe, cb: PublicCa
   let sequence=0;
   const acceptTradeId=createTradeReplayGuard();
   const coinbaseDepth=createCoinbaseDepthState();
-  let bookDirty=false,lastBookBroadcast=0;
+  let bookDirty=false,lastBookBroadcast=0,bookAt=0;
+  let bestBook:Asset['executionBook'];
   const status = (connected: boolean, via: string) => {
     if (stopped) return;
     cb.onStatusChange({ connected, provider: `${a.source || a.exchange} · ${via}`, latencyMs: 0 });
@@ -344,7 +345,7 @@ export function subscribePublicFeed(a: Asset, timeframe: Timeframe, cb: PublicCa
       candle.close = price; candle.volume += Math.max(size,0);
     }
     // Every observed trade reaches risk evaluation synchronously. UI candles are batched.
-    cb.onPriceUpdate(price,undefined,undefined,'stream');
+    cb.onPriceUpdate(price,undefined,undefined,'stream',bestBook);
     pending = {price,size,side,origin:'stream'};
     if(size>0){
       tradeTape.push({id:String(lastTick)+'-'+(++sequence),price,size,side,time:lastTick});
@@ -360,7 +361,10 @@ export function subscribePublicFeed(a: Asset, timeframe: Timeframe, cb: PublicCa
     if (bookDirty && coinbaseDepth.ready && Date.now()-lastBookBroadcast>=250) {
       bookDirty=false;
       lastBookBroadcast=Date.now();
-      cb.onOrderBook(coinbaseDepthRows(coinbaseDepth));
+      const rows=coinbaseDepthRows(coinbaseDepth);
+      const bid=rows.bids[0]?.price,ask=rows.asks[0]?.price;
+      bestBook=bid>0&&ask>=bid?{bid,ask,at:bookAt}:undefined;
+      cb.onOrderBook(rows);
     }
     if(tradeTape.length){
       for(const trade of tradeTape.splice(0))cb.onTrade(trade);
@@ -422,8 +426,11 @@ export function subscribePublicFeed(a: Asset, timeframe: Timeframe, cb: PublicCa
           } else if (source === 'coinbase') {
             const product=coinbaseSymbol(symbol);
             if ((raw.type === 'snapshot' || raw.type === 'l2update') &&
-                acceptCoinbaseLevel2(coinbaseDepth,raw,product))
-              bookDirty=true;
+                acceptCoinbaseLevel2(coinbaseDepth,raw,product)){
+              bookDirty=true;bookAt=Date.now();
+              // Don't allow an old top-of-book to price a trade following an unprocessed update.
+              bestBook=undefined;
+            }
             else if(raw.type === 'match' && raw.product_id === product) {
               const print=parseCoinbaseMatchEvent(raw,product);
               if(print)tick(print.price,print.size,print.side,true,'trade',print.metadata);
@@ -460,7 +467,7 @@ export function subscribePublicFeed(a: Asset, timeframe: Timeframe, cb: PublicCa
         if(source==='coinbase'){
           coinbaseDepth.ready=false;
           coinbaseDepth.bids.clear();coinbaseDepth.asks.clear();
-          bookDirty=false;
+          bookDirty=false;bestBook=undefined;bookAt=0;
           cb.onOrderBook({bids:[],asks:[]});
         }
         status(false,'WebSocket disconnected · REST fallback');

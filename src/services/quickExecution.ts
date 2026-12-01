@@ -1,7 +1,7 @@
 import type {Asset,PaperPosition} from '../types';
 import type {ChartEntryDrafts,ChartEntryTrail} from './chartExitEditing';
 import {estimatePaperQty,exitPriceFromValue,withOrderReservations,withOrderValidation,type PaperOrderRequest,type PaperOrderSide} from './paperOrders';
-import {accountLeverage,closePaperPosition,paperExecutionPrice,type PaperPortfolio} from './paperTrading';
+import {accountLeverage,closePaperPosition,paperQuotePrice,type PaperPortfolio} from './paperTrading';
 import {DEFAULT_DYNAMIC_TRAIL} from './dynamicTrailing';
 
 export type QuickSize={mode:'equity'|'cash';value:number};
@@ -11,7 +11,7 @@ export function makeQuickOrder(portfolio:PaperPortfolio,asset:Asset,side:PaperOr
   if(size.mode==='equity'&&size.value>100)throw Error('Amount cannot exceed 100% available equity.');
   if(size.mode==='cash'&&size.value>available)throw Error('Cash amount exceeds available equity.');
   if(available<=0)throw Error('No available equity in this account.');
-  const entry=paperExecutionPrice(portfolio.settings,asset.price,side,'entry');
+  const entry=paperQuotePrice(portfolio.settings,asset,side,'entry',now);
   const qty=estimatePaperQty(portfolio,asset,size.mode==='cash'?size.value/available*100:size.value,entry,'available');
   const tick=10**(-Math.min(Math.max(asset.digits,0),10));
   const exit=(kind:'sl'|'tp')=>{
@@ -38,10 +38,10 @@ export function quickExitQuantity(position:PaperPosition,size:QuickSize,portfoli
   return Math.min(position.qty,position.qty*size.value/margin);
 }
 /** Explicit manual reductions scale remaining partial target quantities; automatic TP fills do not use this wrapper. */
-export function closeWithProtection(portfolio:PaperPortfolio,id:string,price:number,qty?:number,now=Date.now()):PaperPortfolio{
+export function closeWithProtection(portfolio:PaperPortfolio,id:string,price:number,qty?:number,now=Date.now(),quote?:Asset):PaperPortfolio{
   const before=portfolio.positions.find(p=>p.id===id);
   if(!before)throw Error('Position no longer open.');
-  const result=closePaperPosition(portfolio,id,price,qty,now);
+  const result=closePaperPosition(portfolio,id,price,qty,now,quote);
   return {...result,positions:result.positions.map(p=>p.id!==id||!before.tpLevels?.length?p:{
     ...p,tpLevels:before.tpLevels.map(t=>({...t,quantity:t.quantity*p.qty/before.qty}))
   })};

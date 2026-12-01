@@ -17,7 +17,8 @@ test('IF → THEN / WHILE builder binds drawing crossings and equity-sized entri
     }));
   });
   await page.goto('./');
-  await page.getByRole('button',{name:/Paper Trading/}).first().click();
+  await page.locator('#mobile-active-account-btn').click();
+  await page.getByRole('button',{name:'Manage Accounts',exact:true}).click();
   await expect(page.getByRole('button',{name:'Create order'})).toBeEnabled();
   const picker=page.getByRole('button',{name:'Select Paper Trading account'});
   await picker.click();
@@ -65,7 +66,8 @@ test('paper order ticket offers a mutually exclusive dynamic ATR stop with tunab
   const errors:string[]=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto('./');
-  await page.getByRole('button',{name:/Paper Trading/}).first().click();
+  await page.locator('#mobile-active-account-btn').click();
+  await page.getByRole('button',{name:'Manage Accounts',exact:true}).click();
   await expect(page.getByRole('button',{name:'Create order'})).toBeEnabled();
   await page.getByRole('button',{name:'Create order'}).click();
   const ticket=page.getByRole('dialog',{name:'Paper Trading order entry'});

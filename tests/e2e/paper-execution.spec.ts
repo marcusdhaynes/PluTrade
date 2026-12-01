@@ -53,7 +53,8 @@ test('paper position close requires confirmation and permits partial execution',
     localStorage.setItem('plutrade_paper_one_click_v1','false');
   });
   await page.goto('./');
-  await page.getByRole('button',{name:/Paper Trading/}).first().click();
+  await page.locator('#mobile-active-account-btn').click();
+  await page.getByRole('button',{name:'Manage Accounts',exact:true}).click();
   await expect(page.getByRole('button',{name:'Select Paper Trading account'})).toContainText('Position QA');
   await expect(page.getByRole('button',{name:'Create order'})).toBeEnabled();
   await expect(page.getByText(/Live reference 105/)).toBeVisible();
