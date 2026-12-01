@@ -1,5 +1,5 @@
 import type { Asset, PaperAccount, PaperPosition } from '../types';
-import {matchesExactMarket} from './marketIdentity';
+import {matchesExactMarket,marketIdentity} from './marketIdentity';
 import type { PaperEntryOrder,PaperOrderEvent } from './paperOrders';
 
 export const PAPER_STARTING_BALANCE = 10000;
@@ -82,6 +82,8 @@ export function paperMarkPrice(asset:Asset,side:'Long'|'Short',at=Date.now()){
 export interface PaperFill {
   id: string; positionId: string; symbol: string; exchange: string;
   side: 'Buy' | 'Sell'; quantity: number; price: number;
+  /** Optional for legacy fills; new fills retain their exact venue and market type. */
+  marketKey?:string; fillKind?:'entry'|'exit';
   fee: number; realizedPnL: number; timestamp: number; note: string;
 }
 export interface PaperPortfolio {
@@ -159,7 +161,7 @@ export function placePaperPosition(
       balance: portfolio.account.balance - entryFee,
       realizedPnL: portfolio.account.realizedPnL - entryFee },
     positions: [position,...portfolio.positions],
-    fills: [{id:id+'-open',positionId:id, symbol:position.symbol,exchange:position.exchange,
+    fills: [{id:id+'-open',positionId:id, symbol:position.symbol,exchange:position.exchange,marketKey:marketIdentity(asset),fillKind:'entry',
       side: side === 'Long' ? 'Buy' : 'Sell',quantity,price:fillPrice,fee:entryFee,
       realizedPnL:-entryFee,timestamp:at,note:`Open (simulated ${executionKind} fill)`},
       ...portfolio.fills],
@@ -184,7 +186,7 @@ export function closePaperPosition(
     positions: remaining < 1e-10 ? input.positions.filter(x=>x.id!==id) :
       input.positions.map(x=>x.id===id?{...x,qty:remaining,currentPrice:quote?paperMarkPrice(quote,p.side,at):observedPrice}:x),
     fills:[{id:'close-'+at+'-'+Math.random().toString(36).slice(2,8),
-      positionId:id,symbol:p.symbol,exchange:p.exchange,
+      positionId:id,symbol:p.symbol,exchange:p.exchange,marketKey:marketIdentity(p),fillKind:'exit',
       side:p.side==='Long'?'Sell':'Buy',quantity:qty,price,fee,realizedPnL:realized-fee,
       timestamp:at,note:remaining>1e-10?'Partial close':'Close'},...input.fills],
   });

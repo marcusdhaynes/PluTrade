@@ -1,4 +1,7 @@
-import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle, useMemo } from 'react';
+import type {PaperFill} from '../../services/paperTrading';
+import {marketFillMarkers,type TradeMarkerSettings} from '../../services/tradeMarkers';
+import type {CustomInterval} from '../../services/customChartIntervals';
 import type {ChartExitEdit,ChartEntryTrail,ChartEntryDrafts} from '../../services/chartExitEditing';
 import {
   Asset,
@@ -39,6 +42,9 @@ interface MultiChartWorkspaceProps {
   sessionVwapEnabled:boolean;
   showMobileChartLegend:boolean;
   showCurrentPriceLabel?:boolean;
+  paperFills?:readonly PaperFill[];
+  tradeMarkerSettings?:TradeMarkerSettings;
+  primaryMarkerInterval?:CustomInterval|null;
   areDrawingsLocked:boolean;
   stayInDrawingMode:boolean;
   onOpenSymbolSearch:()=>void;
@@ -188,6 +194,7 @@ export const MultiChartWorkspace = forwardRef<MainChartRef, MultiChartWorkspaceP
       sessionVwapEnabled,
       showMobileChartLegend,
       showCurrentPriceLabel=false,
+      paperFills,tradeMarkerSettings,primaryMarkerInterval,
       areDrawingsLocked,
       stayInDrawingMode,
       onOpenSymbolSearch,
@@ -638,6 +645,8 @@ export const MultiChartWorkspace = forwardRef<MainChartRef, MultiChartWorkspaceP
       onUpdateSplitSizes?.([50, 50]);
     };
 
+    // Compute markers once per actual fill/catalog change, rather than per quote repaint.
+    const markerIndex=useMemo(()=>new Map(allAssets.map(a=>[marketIdentity(a),marketFillMarkers(paperFills||[],openPositions||[],allAssets,a)])),[paperFills,openPositions,allAssets]);
     // Render a single window's chart
     const renderWindowChart = (winIndex: number) => {
       const win = windowStates[winIndex] || {
@@ -735,6 +744,9 @@ export const MultiChartWorkspace = forwardRef<MainChartRef, MultiChartWorkspaceP
               sessionVwapEnabled={sessionVwapEnabled}
               showMobileChartLegend={showMobileChartLegend}
               showCurrentPriceLabel={showCurrentPriceLabel}
+              tradeMarkers={markerIndex.get(marketIdentity(winAsset))}
+              tradeMarkerSettings={tradeMarkerSettings}
+              markerInterval={isPrimary?primaryMarkerInterval:null}
               areDrawingsLocked={areDrawingsLocked}
               stayInDrawingMode={stayInDrawingMode}
               onOpenSymbolSearch={onOpenSymbolSearch}

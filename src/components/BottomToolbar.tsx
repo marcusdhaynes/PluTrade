@@ -6,6 +6,7 @@ import { Calendar, RotateCcw, Settings } from 'lucide-react';
 import type {Asset,Timeframe} from '../types';
 import type {CustomInterval} from '../services/customChartIntervals';
 import {TimeframeBar} from './TimeframeBar';
+import {DEFAULT_TRADE_MARKERS,type TradeMarkerSettings} from '../services/tradeMarkers';
 import {FloatingPortal} from './FloatingPortal';
 
 interface BottomToolbarProps {
@@ -21,6 +22,8 @@ interface BottomToolbarProps {
   showMobileChartLegend:boolean;
   showCurrentPriceLabel?:boolean;
   onShowCurrentPriceLabel?:(visible:boolean)=>void;
+  tradeMarkerSettings?:TradeMarkerSettings;
+  onTradeMarkerSettings?:(settings:TradeMarkerSettings)=>void;
   onShowMobileChartLegend:(visible:boolean)=>void;
 }
 
@@ -31,6 +34,7 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
   onGoToDate,
   onApplyTimeScaleSettings,
   showMobileChartLegend,onShowMobileChartLegend,showCurrentPriceLabel=false,onShowCurrentPriceLabel,
+  tradeMarkerSettings=DEFAULT_TRADE_MARKERS,onTradeMarkerSettings,
 }) => {
   const [chartCornerHost,setChartCornerHost]=useState<HTMLElement|null>(null);
   useEffect(()=>{setChartCornerHost(document.getElementById('chart-workspace-viewport'));},[]);
@@ -161,6 +165,35 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
             Show Current Price Label
           </label>
         </div>
+        <details className="border-t border-[#3e4a61] pt-1.5" id="trade-marker-settings">
+          <summary className="cursor-pointer text-[11px] font-semibold">Trade Markers</summary>
+          <div className="space-y-1 pt-1.5 text-[10px]">
+            {([['enabled','Show trade markers'],['entries','Show entries'],['exits','Show exits']] as const).map(([key,label])=>
+              <label key={key} className="flex items-center gap-1.5">
+                <input id={'trade-markers-'+key} type="checkbox" checked={tradeMarkerSettings[key]}
+                  disabled={key!=='enabled'&&!tradeMarkerSettings.enabled}
+                  onChange={e=>onTradeMarkerSettings?.({...tradeMarkerSettings,[key]:e.target.checked})}/>{label}
+              </label>)}
+            {([['entryColor','Entry color'],['exitColor','Exit color']] as const).map(([key,label])=>
+              <label key={key} className="flex items-center justify-between gap-1">
+                {label}<input type="color" aria-label={label} value={tradeMarkerSettings[key]}
+                  className="h-5 w-9 cursor-pointer" onChange={e=>onTradeMarkerSettings?.({...tradeMarkerSettings,[key]:e.target.value})}/>
+              </label>)}
+            {([['size','Diameter',2,10,1],['stroke','Outline',.5,2,.25],['opacity','Opacity',.1,1,.05]] as const).map(([key,label,min,max,step])=>
+              <label key={key} className="flex items-center gap-1">
+                <span className="w-12">{label}</span>
+                <input type="range" aria-label={'Trade marker '+label.toLowerCase()} min={min} max={max} step={step}
+                  value={tradeMarkerSettings[key]} className="min-w-0 flex-1" onChange={e=>onTradeMarkerSettings?.({...tradeMarkerSettings,[key]:Number(e.target.value)})}/>
+                <span className="w-9 text-right tabular-nums">{key==='opacity'?Math.round(tradeMarkerSettings[key]*100)+'%':tradeMarkerSettings[key]+'px'}</span>
+              </label>)}
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5" aria-hidden="true">
+                {(['entryColor','exitColor'] as const).map(key=><span key={key} style={{width:tradeMarkerSettings.size,height:tradeMarkerSettings.size,border:tradeMarkerSettings.stroke+'px solid '+tradeMarkerSettings[key],borderRadius:'50%',opacity:tradeMarkerSettings.opacity}}/>)}
+              </span>
+              <button type="button" className="rounded border border-[#46536c] px-2 py-0.5" onClick={()=>onTradeMarkerSettings?.({...DEFAULT_TRADE_MARKERS})}>Reset markers</button>
+            </div>
+          </div>
+        </details>
         <p className="border-t border-[#3e4a61] pt-2 text-[10px] text-[#99abc3]">
           Charting library: <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer"
             className="text-[#a5c7ff] underline">Lightweight Charts™ by TradingView</a>.

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import {loadTradeMarkers,TRADE_MARKER_SETTINGS_KEY,normalizeTradeMarkers} from './services/tradeMarkers';
 import {QuickEntry} from './components/QuickEntry';
 import {quickExitQuantity,closeWithProtection} from './services/quickExecution';
 import {editChartExit,type ChartExitEdit,type ChartEntryTrail} from './services/chartExitEditing';
@@ -364,6 +365,8 @@ export default function App() {
     catch{}
   },[showMobileChartLegend]);
 
+  const [tradeMarkerSettings,setTradeMarkerSettings]=useState(loadTradeMarkers);
+  useEffect(()=>{try{localStorage.setItem(TRADE_MARKER_SETTINGS_KEY,JSON.stringify(tradeMarkerSettings));}catch{}},[tradeMarkerSettings]);
   const [showCurrentPriceLabel,setShowCurrentPriceLabel]=useState(()=>{try{return localStorage.getItem('plutrade_current_price_label_v1')==='true';}catch{return false;}});
   useEffect(()=>{try{localStorage.setItem('plutrade_current_price_label_v1',String(showCurrentPriceLabel));}catch{}},[showCurrentPriceLabel]);
 
@@ -2051,6 +2054,7 @@ export default function App() {
             showMobileChartLegend={showMobileChartLegend}
             onShowMobileChartLegend={setShowMobileChartLegend}
             showCurrentPriceLabel={showCurrentPriceLabel} onShowCurrentPriceLabel={setShowCurrentPriceLabel}
+            tradeMarkerSettings={tradeMarkerSettings} onTradeMarkerSettings={value=>setTradeMarkerSettings(normalizeTradeMarkers(value))}
             onApplyTimeScaleSettings={({barSpacing,rightOffset})=>{
               const chart=chartRef.current?.getChart();
               if(!chart)return false;
@@ -2092,6 +2096,7 @@ export default function App() {
             isPercentScale={isPercentScale}
             openPosition={activePosition}
             openPositions={paperPositions}
+            paperFills={paperPortfolio.fills} tradeMarkerSettings={tradeMarkerSettings} primaryMarkerInterval={customChartInterval}
             onClosePosition={handleClosePosition}
             onEditPositionStop={handleChartEditPositionStop}
             onChartExitEdit={handleChartExitEdit}

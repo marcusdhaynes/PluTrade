@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback, useImperativeHandle, forwardRef } from 'react';
 import {attachCosmicLine} from '../services/cosmicLine';
+import {attachTradeMarkers} from '../services/chartTradeMarkers';
+import {DEFAULT_TRADE_MARKERS,visibleCandleMarkers,type ChartFillMarker,type TradeMarkerSettings} from '../services/tradeMarkers';
+import type {CustomInterval} from '../services/customChartIntervals';
 import {ChartTradeOverlay} from './ChartTradeOverlay';
 import type {ChartExitEdit,ChartEntryTrail,ChartEntryDrafts} from '../services/chartExitEditing';
 import {useExclusiveWindow} from '../services/exclusiveWindow';
@@ -98,6 +101,9 @@ interface MainChartProps {
   sessionVwapEnabled?:boolean;
   showMobileChartLegend?:boolean;
   showCurrentPriceLabel?:boolean;
+  tradeMarkers?:readonly ChartFillMarker[];
+  tradeMarkerSettings?:TradeMarkerSettings;
+  markerInterval?:CustomInterval|null;
   areDrawingsLocked?:boolean;
   stayInDrawingMode?:boolean;
   onOpenSymbolSearch?:()=>void;
@@ -185,6 +191,7 @@ export const MainChart = React.memo(
       sessionVwapEnabled=false,
       showMobileChartLegend=false,
       showCurrentPriceLabel=false,
+      tradeMarkers,tradeMarkerSettings=DEFAULT_TRADE_MARKERS,markerInterval,
       areDrawingsLocked=false,
       stayInDrawingMode=false,
       onOpenSymbolSearch,
@@ -203,7 +210,7 @@ export const MainChart = React.memo(
     const [mobileAxisTicks,setMobileAxisTicks]=useState<Array<{y:number;value:number;label:string}>>([]);
     const [mobileAxisHover,setMobileAxisHover]=useState<{y:number;price:number}|null>(null);
     const mobileAxisDrag=useRef<{id:number;startY:number;range:{from:number;to:number}}|null>(null);
-    const [,refreshSeries]=useState(0);
+    const [seriesVersion,refreshSeries]=useState(0);
     useEffect(()=>{setPriceVisible(true);setMoreOpen(false);setCurrencyMenuOpen(false);},[asset.symbol,asset.source,asset.exchange,asset.marketType,asset.pairAddress,asset.chainId,timeframe]);
     const sourceCandlesRef=useRef(candles);
     sourceCandlesRef.current=candles;
@@ -1231,6 +1238,20 @@ export const MainChart = React.memo(
       refreshSeries(i=>i+1);
     }, [asset.symbol, asset.source, asset.exchange, asset.marketType, asset.chainId, asset.pairAddress,
       timeframe, chartType, candles, indicatorsKey]);
+
+    // Bind to the real main series; native canvas repaints on scale changes.
+    const candleMarkers=useMemo(()=>visibleCandleMarkers(tradeMarkers||[],candles,timeframe,markerInterval),
+      [tradeMarkers,candles,timeframe,markerInterval]);
+    const markerPrimitive=useRef<ReturnType<typeof attachTradeMarkers>|null>(null);
+    useEffect(()=>{
+      const chart=chartApiRef.current,series=mainSeriesRef.current;
+      if(!chart||!series||!priceVisible||!tradeMarkerSettings.enabled)return;
+      const binding=attachTradeMarkers(chart,series,{markers:candleMarkers,settings:tradeMarkerSettings});
+      markerPrimitive.current=binding;
+      return ()=>{binding.detach();if(markerPrimitive.current===binding)markerPrimitive.current=null;};
+    },[seriesVersion,priceVisible,tradeMarkerSettings.enabled]);
+    useEffect(()=>{markerPrimitive.current?.update({markers:candleMarkers,settings:tradeMarkerSettings});},
+      [candleMarkers,tradeMarkerSettings,seriesVersion]);
 
     // Calculate dynamic Y pixel position for open position line overlay
     const [positionY, setPositionY] = useState<number | null>(null);
