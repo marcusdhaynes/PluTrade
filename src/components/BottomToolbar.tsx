@@ -19,6 +19,8 @@ interface BottomToolbarProps {
   onFitContent: () => void;
   onGoToDate:(utcDate:string)=>boolean;
   onApplyTimeScaleSettings:(settings:{barSpacing:number;rightOffset:number})=>boolean;
+  priceScaleMode:'linear'|'percent'|'log';
+  onPriceScaleMode:(mode:'linear'|'percent'|'log')=>void;
   showMobileChartLegend:boolean;
   showCurrentPriceLabel?:boolean;
   onShowCurrentPriceLabel?:(visible:boolean)=>void;
@@ -32,7 +34,7 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
   activeAsset,activeTimeframe,onStandardTimeframe,customInterval,onCustomTimeframe,
   onFitContent,
   onGoToDate,
-  onApplyTimeScaleSettings,
+  onApplyTimeScaleSettings,priceScaleMode,onPriceScaleMode,
   showMobileChartLegend,onShowMobileChartLegend,showCurrentPriceLabel=false,onShowCurrentPriceLabel,
   tradeMarkerSettings=DEFAULT_TRADE_MARKERS,onTradeMarkerSettings,
 }) => {
@@ -152,6 +154,13 @@ export const BottomToolbar: React.FC<BottomToolbarProps> = ({
             }}/>
         </label>
         {scaleError&&<p role="alert" className="text-[#ffacb3]">{scaleError}</p>}
+        <div role="group" aria-label="Price scale mode" className="flex items-center gap-2">
+          <strong>Price scale</strong>
+          {([['percent','Percent'],['log','Logarithmic']] as const).map(([mode,label])=>
+            <button key={mode} id={mode+'-scale-toggle'} type="button" aria-pressed={priceScaleMode===mode}
+              className={'rounded border px-2 py-1 '+(priceScaleMode===mode?'border-[#709fff] bg-[#253858]':'border-[#46536c]')}
+              onClick={()=>onPriceScaleMode(priceScaleMode===mode?'linear':mode)}>{label}</button>)}
+        </div>
         <div className="border-t border-[#3e4a61] pt-2">
           <strong className="block mb-1">Chart Display</strong>
           <label className="flex items-center gap-2 cursor-pointer">

@@ -1,4 +1,8 @@
 import {test,expect} from '@playwright/test';
+import {openPaperWorkspace} from './workspace-navigation';
+import {isolateExternalFeeds} from './market-fixtures';
+
+test.beforeEach(async ({page})=>{await isolateExternalFeeds(page);});
 
 test('paper position close requires confirmation and permits partial execution',async ({page})=>{
   await page.addInitScript(()=>{
@@ -53,8 +57,7 @@ test('paper position close requires confirmation and permits partial execution',
     localStorage.setItem('plutrade_paper_one_click_v1','false');
   });
   await page.goto('./');
-  await page.locator('#mobile-active-account-btn').click();
-  await page.getByRole('button',{name:'Manage Accounts',exact:true}).click();
+  await openPaperWorkspace(page);
   await expect(page.getByRole('button',{name:'Select Paper Trading account'})).toContainText('Position QA');
   await expect(page.getByRole('button',{name:'Create order'})).toBeEnabled();
   await expect(page.locator('#paper-account-live-price')).toContainText(/Live Price: 105/);

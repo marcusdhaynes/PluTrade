@@ -41,11 +41,11 @@ test('chart legend controls open real menus and the price series can be hidden a
   await expect(page.getByRole('menu',{name:'Chart options menu'})).toHaveCount(0);
   await chart.getByRole('button',{name:'Edit chart indicators'}).click();
   await expect(page.locator('#indicators-modal-window')).toBeVisible();
-  await page.locator('#close-indicators-modal-btn').click();
+  await page.getByRole('button',{name:'Close Indicators',exact:true}).click();
   await chart.getByRole('button',{name:'Change chart symbol'}).click();
   await expect(page.locator('#symbol-search-modal-window')).toBeVisible();
   await page.locator('#close-symbol-search-modal').click();
-  await page.getByTitle('Indicators and chart studies settings').click();
+  await page.getByRole('button',{name:'Indicators',exact:true}).click();
   await expect(page.locator('#indicators-modal-window')).toBeVisible();
   await page.locator('#close-indicators-modal-btn').click();
   expect(errors).toEqual([]);
@@ -140,9 +140,9 @@ test('sidebar calendar discloses unavailable data, help opens shortcuts, and uns
   await expect(page.getByRole('button',{name:'Community Ideas unavailable'})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Public and Private Chats unavailable'})).toBeDisabled();
   await page.getByTitle('Keyboard Shortcuts & Help').click();
-  await expect(page.getByRole('dialog',{name:'PluTrade Keyboard Shortcuts'})).toBeVisible();
+  await expect(page.locator('#right-sidebar-content-pane').getByText('PluTrade Keyboard Shortcuts',{exact:true})).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog',{name:'PluTrade Keyboard Shortcuts'})).toHaveCount(0);
+  await expect(page.locator('#right-sidebar-content-pane').getByText('PluTrade Keyboard Shortcuts',{exact:true})).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -154,7 +154,8 @@ test('trade journal tools navigate to filters, evaluator, risk center and histor
   await page.locator('#right-tab-trade-journal').click();
   await expect(page.locator('#trade-journal-root-modal')).toBeVisible();
   await page.getByTitle('Open trade filters').click();
-  await expect(page.getByRole('button',{name:'All Symbols'})).toBeVisible();
+  const filter=page.getByRole('dialog',{name:'Journal filter options'});
+  await expect(filter.getByLabel('Filter Symbol')).toHaveValue('All');
   await page.getByTitle('Open risk and profit what-if evaluator').click();
   await expect(page.locator('#journal-evaluator-tab')).toBeVisible();
   await page.getByTitle('Open paper trading Risk Center').click();

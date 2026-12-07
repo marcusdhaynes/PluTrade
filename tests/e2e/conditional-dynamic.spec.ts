@@ -76,6 +76,8 @@ test('paper order ticket offers a mutually exclusive dynamic ATR stop with tunab
   const dynamic=ticket.getByRole('switch',{name:'Enable dynamic ATR trailing stop'});
   await dynamic.click();
   await expect(dynamic).toHaveAttribute('aria-checked','true');
+  await expect(ticket.getByLabel('Intelligent Trailing')).toBeChecked();
+  await ticket.getByLabel('Intelligent Trailing').uncheck();
   await expect(ticket.getByLabel('Ticket dynamic ATR period')).toHaveValue('22');
   await expect(ticket.getByLabel('Ticket dynamic multiplier')).toHaveValue('3');
   await ticket.getByLabel('Ticket dynamic lookback').fill('30');

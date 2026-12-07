@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {openAlertForm,openPaperWorkspace} from './workspace-navigation';
 import {isolateExternalFeeds} from './market-fixtures';
 
 test.beforeEach(async ({page})=>{await isolateExternalFeeds(page);});
@@ -9,16 +10,16 @@ test('workspace renders without uncaught errors and chart-scale controls respond
   await page.goto('./');
   await expect(page.locator('#tradingview-app-root')).toBeVisible();
   await expect(page.locator('#tradingview-right-icon-bar')).toBeVisible();
+  await page.locator('#time-scale-settings-btn').click();
   for(const id of ['percent-scale-toggle','log-scale-toggle']){
     const button=page.locator('#'+id);
     await expect(button).toBeVisible();
-    const before=await button.getAttribute('class');
+    await expect(button).toHaveAttribute('aria-pressed','false');
     await button.click();
-    await expect.poll(()=>button.getAttribute('class')).not.toBe(before);
+    await expect(button).toHaveAttribute('aria-pressed','true');
     await button.click();
-    await expect.poll(()=>button.getAttribute('class')).toBe(before);
+    await expect(button).toHaveAttribute('aria-pressed','false');
   }
-  await page.locator('#time-scale-settings-btn').click();
   await page.locator('#fit-chart-content-btn').click();
   expect(errors,'Unexpected client-side exceptions').toEqual([]);
 });
@@ -31,10 +32,10 @@ test('symbol search, indicators and chart layout menus open and close',async ({p
   await page.locator('#close-symbol-search-modal').click();
   await expect(page.locator('#symbol-search-modal-window')).toHaveCount(0);
 
-  await page.locator('#open-indicators-modal-btn').click();
+  await page.getByRole('button',{name:'Indicators',exact:true}).click();
   await expect(page.locator('#indicators-modal-window')).toBeVisible();
   await page.locator('#search-indicators-input').fill('RSI');
-  await page.locator('#close-indicators-modal-btn').click();
+  await page.getByRole('button',{name:'Close Indicators',exact:true}).click();
   await expect(page.locator('#indicators-modal-window')).toHaveCount(0);
 
   await page.getByTitle('Select Chart Layout Grid').click();
@@ -43,7 +44,7 @@ test('symbol search, indicators and chart layout menus open and close',async ({p
 
 test('price alerts are real saved records, not seeded fake alert history',async ({page})=>{
   await page.goto('./');
-  await page.locator('#open-alerts-modal-btn').click();
+  await openAlertForm(page);
   await expect(page.locator('#alerts-modal-window')).toBeVisible();
   await page.locator('#alert-target-price-input').fill('123.456');
   await page.locator('#alert-condition-select').selectOption('cross_above');
@@ -51,14 +52,13 @@ test('price alerts are real saved records, not seeded fake alert history',async 
   await expect(page.locator('#alerts-modal-window')).toContainText('123.456');
   await page.locator('#close-alerts-modal-btn').click();
   await page.reload();
-  await page.locator('#open-alerts-modal-btn').click();
+  await openAlertForm(page);
   await expect(page.locator('#alerts-modal-window')).toContainText('123.456');
 });
 
 test('paper trading panel opens and permits independent account creation',async ({page})=>{
   await page.goto('./');
-  const collapsed=page.getByRole('button',{name:/Paper Trading/}).first();
-  await collapsed.click();
+  await openPaperWorkspace(page);
   const picker=page.getByRole('button',{name:'Select Paper Trading account'});
   await expect(picker).toBeVisible();
   await picker.click();

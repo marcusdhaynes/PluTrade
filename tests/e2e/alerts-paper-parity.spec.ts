@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {openAlertForm,openPaperWorkspace} from './workspace-navigation';
 import {isolateExternalFeeds} from './market-fixtures';
 
 test('alerts dialog saves TradingView-style conditions, recurrence and expiration without a fake server claim',async({page})=>{
@@ -6,7 +7,7 @@ test('alerts dialog saves TradingView-style conditions, recurrence and expiratio
   const errors:string[]=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto('./');
-  await page.locator('#open-alerts-modal-btn').click();
+  await openAlertForm(page);
   const modal=page.locator('#alerts-modal-window');
   await expect(modal).toBeVisible();
   await expect(modal).toContainText('do not keep monitoring after you close');
@@ -30,7 +31,7 @@ test('alerts dialog saves TradingView-style conditions, recurrence and expiratio
   await expect(modal).toContainText('Active');
   await modal.locator('#close-alerts-modal-btn').click();
   await page.reload();
-  await page.locator('#open-alerts-modal-btn').click();
+  await openAlertForm(page);
   await expect(page.locator('#alerts-modal-window')).toContainText('QA test alert — no order');
   await page.evaluate(()=>{
     const alerts=JSON.parse(localStorage.getItem('tv_alerts')||'[]');
@@ -39,7 +40,7 @@ test('alerts dialog saves TradingView-style conditions, recurrence and expiratio
     localStorage.setItem('tv_alerts',JSON.stringify(alerts));
   });
   await page.reload();
-  await page.locator('#open-alerts-modal-btn').click();
+  await openAlertForm(page);
   await page.locator('#alerts-modal-window').getByRole('button',{name:'Rearm'}).click();
   await expect.poll(()=>page.evaluate(()=>{
     const saved=JSON.parse(localStorage.getItem('tv_alerts')||'[]');
@@ -98,8 +99,7 @@ test('paper order amendment validates marketability, maintains reserved margin a
     }));
   });
   await page.goto('./');
-  await page.locator('#mobile-active-account-btn').click();
-  await page.getByRole('button',{name:'Manage Accounts',exact:true}).click();
+  await openPaperWorkspace(page);
   await expect(page.locator('#paper-account-live-price')).toContainText(/Live Price: 105/);
   // Writer ownership uses an asynchronous Web Locks lease. Without this
   // readiness gate, an early click can race read-only startup and flake.
@@ -138,7 +138,7 @@ test('alert manager labels non-crossing conditions correctly and blocks expired 
   await expect(panel).toContainText('BTCUSD greater than 101');
   await expect(panel).toContainText('Expired');
   await expect(panel.getByTitle('Expired alerts must be recreated')).toBeDisabled();
-  await page.locator('#open-alerts-modal-btn').click();
+  await openAlertForm(page);
   const modal=page.locator('#alerts-modal-window');
   await expect(modal.getByRole('button',{name:'Expired',exact:true})).toBeDisabled();
 });

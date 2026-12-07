@@ -1,0 +1,38 @@
+name: Reproduce PluTrade Pages qualification without deployment
+on:
+  push:
+    branches: [verify/plutrade-pages-qualification]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [desktop-chrome, desktop-firefox, desktop-webkit, mobile-chromium, mobile-webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run lint
+      - run: pnpm run build
+        env:
+          GITHUB_PAGES: 'true'
+          VITE_BUILD_SHA: ${{ github.sha }}
+      - run: npm install --prefix tests/e2e --no-package-lock --ignore-scripts
+      - if: matrix.engine == 'desktop-chrome'
+        run: cd tests/e2e && npx playwright install chrome
+      - name: Run entire browser project against unchanged Pages test config
+        env:
+          HOME: /root
+          PW_PROJECT: ${{ matrix.engine }}
+        run: cd tests/e2e && npm test -- --project "$PW_PROJECT"

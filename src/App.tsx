@@ -2050,6 +2050,8 @@ export default function App() {
             customInterval={customChartInterval}
             onCustomTimeframe={selectCustomChartTimeframe}
             onFitContent={() => chartRef.current?.fitContent()}
+            priceScaleMode={isLogScale?'log':isPercentScale?'percent':'linear'}
+            onPriceScaleMode={mode=>{setIsLogScale(mode==='log');setIsPercentScale(mode==='percent');}}
             onGoToDate={date=>chartRef.current?.goToUtcDate(date)??false}
             showMobileChartLegend={showMobileChartLegend}
             onShowMobileChartLegend={setShowMobileChartLegend}

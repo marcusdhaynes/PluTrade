@@ -118,8 +118,8 @@ test('right tool rail is attached, visible and usable without a hamburger',async
   const rect=await dock.boundingBox();
   const width=await page.evaluate(()=>innerWidth);
   expect(rect).not.toBeNull();
-  expect(rect!.width).toBeGreaterThanOrEqual(25);
-  expect(rect!.width).toBeLessThanOrEqual(34);
+  // The unified workspace dimension explicitly sets both rails to 24 CSS px.
+  expect(rect!.width).toBeCloseTo(24,0);
   expect(rect!.x+rect!.width).toBeGreaterThanOrEqual(width-1);
   expect(rect!.x+rect!.width).toBeLessThanOrEqual(width+1);
   await rail.locator('#right-tab-watchlist').click();

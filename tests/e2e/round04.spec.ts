@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {openPaperWorkspace} from './workspace-navigation';
 import {isolateExternalFeeds} from './market-fixtures';
 test.beforeEach(async({page})=>{await isolateExternalFeeds(page);});
 
@@ -7,7 +8,7 @@ test('paper trading is disabled when its financial ledger needs recovery',async(
   const invalid='{"accounts":[{"id":"invalid","portfolio":{"account":{},"positions":[],"fills":[]}}]}';
   await page.evaluate(raw=>localStorage.setItem('plutrade_paper_accounts_v3',raw),invalid);
   await page.reload();
-  await page.getByRole('button',{name:/Paper Trading/}).first().click();
+  await openPaperWorkspace(page);
   await expect(page.getByRole('button',{name:'Create order'})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Export recovery backup'})).toBeVisible();
   expect(await page.evaluate(()=>localStorage.getItem('plutrade_paper_accounts_v3'))).toBe(invalid);

@@ -11,7 +11,7 @@ test('order ticket tabs, order types, trailing exits, and account settings are i
   const ticket=page.getByRole('dialog',{name:'Paper Trading order entry'});
   await expect(ticket).toBeVisible();
   await ticket.getByRole('button',{name:'DOM',exact:true}).click();
-  await expect(ticket).toContainText('Market depth');
+  await expect(ticket).toContainText('Market Depth');
   await ticket.getByRole('button',{name:'Order',exact:true}).click();
   await ticket.getByRole('button',{name:'limit',exact:true}).click();
   await expect(ticket.getByRole('spinbutton',{name:'Entry price',exact:true})).toBeVisible();
@@ -68,8 +68,8 @@ test('sidebars and chart timeframes expose real states without fake news',async 
   await expect(page.locator('#right-sidebar-content-pane')).toContainText('No verified market-news feed is connected');
   await page.locator('#right-tab-orderbook').click();
   await expect(page.locator('#right-sidebar-content-pane')).toBeVisible();
-  await page.locator('#right-tab-technicals').click();
-  await expect(page.locator('#right-sidebar-content-pane')).toBeVisible();
+  await page.getByRole('button',{name:'Metrics',exact:true}).click();
+  await expect(page.locator('#technical-summary-panel')).toBeVisible();
   await page.locator('#right-tab-alerts').click();
   await expect(page.locator('#tradingview-alerts-panel')).toBeVisible();
   for(const timeframe of ['1m','5m','1h','1D']){

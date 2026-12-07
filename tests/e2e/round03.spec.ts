@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {openPaperWorkspace} from './workspace-navigation';
 import {isolateExternalFeeds} from './market-fixtures';
 test.beforeEach(async({page})=>{await isolateExternalFeeds(page);});
 
@@ -28,7 +29,7 @@ test('broken paper ledger remains untouched and exposes a recovery backup',async
   await expect(page.locator('#tradingview-app-root')).toBeVisible();
   expect(await page.evaluate(()=>localStorage.getItem('plutrade_paper_accounts_v3'))).toBe(damaged);
   expect(await page.evaluate(()=>localStorage.getItem('plutrade_paper_accounts_corrupt_backup_v1'))).toBe(damaged);
-  await page.getByRole('button',{name:/Paper Trading/}).first().click();
+  await openPaperWorkspace(page);
   await expect(page.getByRole('button',{name:'Export recovery backup'})).toBeVisible();
   expect(errors).toEqual([]);
 });

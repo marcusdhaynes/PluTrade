@@ -1421,6 +1421,11 @@ html,body,#root {
   padding-inline:0 !important;flex:0 0 var(--plutrade-bar-size) !important;
 }
 #tradingview-left-toolbar,#tradingview-right-icon-bar {padding-top:1px !important;padding-bottom:0 !important}
+#tradingview-left-toolbar #left-tool-crosshair {
+  box-sizing:border-box;width:var(--plutrade-bar-control-size) !important;
+  height:var(--plutrade-bar-control-size) !important;
+  flex:0 0 var(--plutrade-bar-control-size);
+}
 #tradingview-left-toolbar #left-toolbar-layout-controls {flex:0 0 var(--plutrade-bar-size) !important}
 #tradingview-left-toolbar #left-toolbar-reset {bottom:calc(var(--plutrade-bar-size) + 2px)}
 #chart-corner-controls,#plutrade-mobile-price-axis-corner {
