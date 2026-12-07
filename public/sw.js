@@ -68,7 +68,10 @@ self.addEventListener('message',event=>{
  event.waitUntil(pending);
 });
 self.addEventListener('install',event=>{
- event.waitUntil(caches.open(CACHE).then(cache=>stageShell(cache)).then(()=>self.skipWaiting()));
+ event.waitUntil(caches.open(CACHE).then(cache=>stageShell(cache)).then(()=>self.skipWaiting()).catch(error=>{
+   console.error('PluTrade app shell install failed:',error);
+   throw error;
+ }));
 });
 self.addEventListener('activate',event=>{
  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>

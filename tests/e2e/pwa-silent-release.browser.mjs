@@ -13,8 +13,10 @@ const html=sha=>'<html><head><meta name="plutrade-build" content="'+sha+'" />'
 
 test('two open Chromium workspaces keep their drafts while a new shell stages and reopens offline',async()=>{
  let published=old;
+ const requests=[];
  const server=createServer((req,res)=>{
    const url=new URL(req.url,'http://127.0.0.1');
+   requests.push(url.pathname);
    const respond=(type,data,status=200)=>res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'}).end(data);
    if(url.pathname==='/sw.js')return respond('application/javascript',worker);
    if(url.pathname==='/version.json')return respond('application/json',JSON.stringify({sha:published}));
@@ -33,9 +35,20 @@ test('two open Chromium workspaces keep their drafts while a new shell stages an
    const origin='http://127.0.0.1:'+server.address().port+'/';
    const context=await browser.newContext();
    const first=await context.newPage();
+   const cdp=await context.newCDPSession(first);
+   cdp.on('ServiceWorker.workerErrorReported',event=>console.error('ServiceWorker error:',JSON.stringify(event)));
+   await cdp.send('ServiceWorker.enable');
+   context.on('console',msg=>{if(msg.type()==='error')console.error(msg.text());});
    await first.goto(origin);
    await first.evaluate(()=>navigator.serviceWorker.register('/sw.js'));
-   await first.waitForFunction(()=>!!navigator.serviceWorker.controller);
+   await first.waitForFunction(()=>!!navigator.serviceWorker.controller,undefined,{timeout:12000}).catch(async error=>{
+     const registration=await first.evaluate(async()=>{
+       const sw=await navigator.serviceWorker.getRegistration();
+       return {scope:sw?.scope,active:sw?.active?.state,waiting:sw?.waiting?.state,installing:sw?.installing?.state};
+     });
+     console.error('Worker bootstrap:',{requests,registration});
+     throw error;
+   });
    const second=await context.newPage();
    await second.goto(origin);
    await second.waitForFunction(()=>!!navigator.serviceWorker.controller);
