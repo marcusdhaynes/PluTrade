@@ -1,0 +1,27 @@
+name: Qualify PluTrade silent PWA preparation
+on:
+  push:
+    branches: [verify/plutrade-silent-pwa]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: node --test tests/pwa-silent-release.test.mjs
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run lint
+      - run: pnpm run build
+        env:
+          VITE_BUILD_SHA: ${{ github.sha }}
+      - run: npm install --prefix tests/e2e --no-package-lock --ignore-scripts
+      - run: node --test tests/e2e/pwa-silent-release.browser.mjs

@@ -3,7 +3,12 @@
 Repo: `marcusdhaynes/PluTrade` · App: PluTrade · Current version (at rollout): `0.0.0`
 Category: **B** — no Settings menu — prepared / dormant only, not imported or displayed anywhere.
 
-## Flow (identical in every app)
+
+## PluTrade web behavior
+
+The production PWA uses the live origin's `version.json` and matching HTML release stamp, not the GitHub tip, to prepare the next public shell in the background. The service worker leaves all current tabs and in-progress work alone. The updated build takes effect on the next normal navigation or reopening, including offline reopen if the new shell finished downloading. An incomplete deployment leaves the last staged offline shell intact. This is a web update, not a native Android install; this repository does not ship an APK.
+
+## Older uniform GitHub Releases design (dormant for PluTrade)
 
 1. The app checks `https://api.github.com/repos/marcusdhaynes/PluTrade/releases/latest`.
 2. The release tag (semver `vX.Y.Z`) is compared with the app's current version.
