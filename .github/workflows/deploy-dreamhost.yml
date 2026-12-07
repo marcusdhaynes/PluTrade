@@ -31,6 +31,7 @@ jobs:
         run: |
           pnpm run lint
           pnpm run test:paper
+          node --test tests/pwa-silent-release.test.mjs
           node --test services/market-proxy/api/history.test.mjs
           if command -v php >/dev/null 2>&1; then php -l public/api/kraken-history.php; else echo '::warning::PHP lint CLI unavailable'; fi
 
@@ -61,6 +62,7 @@ jobs:
           test -s dist/index.html
           test -s dist/api/kraken-history.php
           grep -q 'PluTrade' dist/index.html
+          bash scripts/test-publish-static.sh
 
       - name: Add SPA fallback .htaccess
         run: |
@@ -76,6 +78,7 @@ jobs:
           RewriteCond %{REQUEST_FILENAME} -f [OR]
           RewriteCond %{REQUEST_FILENAME} -d
           RewriteRule ^ - [L]
+          RewriteRule ^assets/ - [R=404,L]
           RewriteRule ^ index.html [L]
           EOF
 
@@ -86,10 +89,9 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          rsync -avz --delete --exclude='.dh-diag' \
-            -e "ssh -i ~/.ssh/deploy_key -p 22 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
-            dist/ \
-            "${{ secrets.DREAMHOST_SFTP_USER }}@${{ secrets.DREAMHOST_SFTP_HOST }}:/home/marcusdhaynes/plutrade.com/"
+          bash scripts/publish-static.sh dist/ \
+            "${{ secrets.DREAMHOST_SFTP_USER }}@${{ secrets.DREAMHOST_SFTP_HOST }}:/home/marcusdhaynes/plutrade.com/" \
+            -e "ssh -i ~/.ssh/deploy_key -p 22 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
 
       - name: Verify public production HTML, revision and exact bundle bytes
         shell: bash
