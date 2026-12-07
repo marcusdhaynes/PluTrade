@@ -68,11 +68,14 @@ test('paper position close requires confirmation and permits partial execution',
   await dialog.getByLabel('Close quantity').fill('2');
   await dialog.getByRole('button',{name:'Confirm close'}).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator('tbody').first()).toContainText('2');
-  await page.getByRole('button',{name:'Trade history'}).click();
+  // The confirmation is an exclusive workspace window, so reopen Positions.
+  await openPaperWorkspace(page);
+  const position=page.getByRole('row').filter({hasText:'BTCUSDT'}).filter({has:page.getByTitle('Close at latest verified price')});
+  await expect(position.getByRole('cell').nth(2)).toHaveText('2');
+  await page.getByRole('button',{name:'Trade History'}).click();
   await expect(page.getByText('Partial close')).toBeVisible();
-  await page.getByRole('button',{name:'Balance history'}).click();
+  await page.getByRole('button',{name:'Balance History'}).click();
   await expect(page.getByText('Starting cash balance')).toBeVisible();
-  await page.getByRole('button',{name:'Activity log'}).click();
+  await page.getByRole('button',{name:'Activity Log'}).click();
   await expect(page.getByText(/PARTIAL CLOSE/)).toBeVisible();
 });

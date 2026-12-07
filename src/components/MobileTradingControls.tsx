@@ -229,8 +229,14 @@ export const MobileTradingControls:React.FC<Props>=({
       amount>=100?amount.toFixed(0):amount.toFixed(2);
     return (value<0?'-':value>0?'+':'')+abbr;
   };
-  const moneyLabel=(value:number)=>value.toLocaleString(undefined,{style:'currency',
-    currency:accountCurrency||'USD',maximumFractionDigits:2});
+  const moneyLabel=(value:number)=>{
+    const code=accountCurrency||'USD';
+    // Intl's currency style accepts only three-letter codes; paper accounts
+    // also support USDT/USDC. Keep their unit visible without converting it.
+    return /^[A-Z]{3}$/.test(code)
+      ? value.toLocaleString(undefined,{style:'currency',currency:code,maximumFractionDigits:2})
+      : value.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+' '+code;
+  };
   const baseButton='flex-[1_1_0%] min-w-0 h-[21px] rounded border border-[#3c4658] bg-[#232b39] px-px text-[10px] leading-[19px] font-semibold tracking-tight text-[#d6e2f4] active:bg-[#355172] touch-manipulation';
   const close=()=>{clearHold();setPanel(null);setError('');};
   const orderControlsRef=useRef<HTMLDivElement>(null);
