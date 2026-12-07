@@ -44,13 +44,15 @@ async function stageShell(cache,expected){
  const files=[...new Set([...assets.map(url=>url.href),scope+'manifest.webmanifest',scope+'pwa-icon.svg',scope+'logo.png'])];
  // Read every asset before replacing the offline document. A failed or partial
  // rollout leaves the previous usable shell and the active workspace alone.
- const fetched=await Promise.all(files.map(async href=>{
+ // Consume each response before starting another request. Chromium limits
+ // response bodies in flight during service worker installation. Immutable
+ // bundle writes are safe even if the release changes before publication.
+ for(const href of files){
    const response=await publicFetch(href);
    if(!expectedMime(new URL(href),response.headers.get('content-type')||''))throw Error('Unexpected shell asset type');
-   return [href,response];
- }));
+   await cache.put(href,response);
+ }
  if(candidate&&await revision()!==candidate)throw Error('Deployment moved during staging');
- for(const [href,response] of fetched)await cache.put(href,response);
  await cache.put(scope,new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8'}}));
 }
 let pending;
