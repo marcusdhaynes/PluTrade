@@ -1,0 +1,9 @@
+{
+  "appId": "com.somniel.plutrade.preview",
+  "appName": "PluTrade Preview",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": true
+  }
+}
