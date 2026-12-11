@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24'
@@ -24,7 +25,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'f4c96ce815cf19d13e58fa6a31594b034f5061c2'
+          git merge-base --is-ancestor 'f4c96ce815cf19d13e58fa6a31594b034f5061c2' HEAD
+          git diff --exit-code 'f4c96ce815cf19d13e58fa6a31594b034f5061c2' -- . ':(exclude).android-preview' ':(exclude).github/workflows/somniel-apk-preview.yml'
           npm install --global pnpm@11.25.0
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm run build
@@ -52,7 +54,7 @@ jobs:
           grep -F "package: name='com.somniel.plutrade.preview'" preview/metadata.txt
           grep -F "application-label:'PluTrade Preview'" preview/metadata.txt
           grep -F application-debuggable preview/metadata.txt
-          git rev-parse HEAD HEAD^ > preview/source-commits.txt
+          git rev-parse HEAD 'f4c96ce815cf19d13e58fa6a31594b034f5061c2' > preview/source-commits.txt
           (cd preview && sha256sum PluTrade-Preview.apk > SHA256SUMS)
       - name: Enable KVM for the API 34 emulator
         run: |
