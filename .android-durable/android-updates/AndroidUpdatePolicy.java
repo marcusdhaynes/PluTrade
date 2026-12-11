@@ -24,12 +24,12 @@ final class AndroidUpdatePolicy {
         if (UpdateDistribution.FIXTURE) {
             return "http".equals(u.getProtocol()) && host.equals("10.0.2.2") && u.getPort() == 8877
                     && u.getQuery() == null && (u.toString().equals(MANIFEST)
-                    || u.getPath().matches("/android-[0-9]+/MeTABolic-Android\\.apk"));
+                    || u.getPath().matches("/android-[0-9]+/PluTrade-Android\\.apk"));
         }
         if (!"https".equals(u.getProtocol()) || (u.getPort() != -1 && u.getPort() != 443)) return false;
         if (host.equals("github.com")) {
             return u.getQuery() == null && (u.toString().equals(MANIFEST)
-                    || u.getPath().matches("/marcusdhaynes/PluTrade/releases/download/android-[0-9]+/MeTABolic-Android\\.apk"));
+                    || u.getPath().matches("/marcusdhaynes/PluTrade/releases/download/android-[0-9]+/PluTrade-Android\\.apk"));
         }
         return host.equals("release-assets.githubusercontent.com") || host.equals("objects.githubusercontent.com");
     }
