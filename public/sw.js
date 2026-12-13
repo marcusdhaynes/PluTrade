@@ -1,12 +1,12 @@
 /* Cache only the public app shell. Never cache market, account or API data. */
-const CACHE='plutrade-app-shell-v3';
+const CACHE='plutrade-app-shell-v4';
 const PREFIX='plutrade-app-shell-';
 const scope=self.registration.scope;
 const here=new URL(scope);
 const shaPattern=/^[a-f0-9]{40}$/;
 const shellRevision=html=>html.match(/<meta\s+name="plutrade-build"\s+content="([a-f0-9]{40})"\s*\/?>/i)?.[1];
 const inScope=url=>url.origin===here.origin&&url.pathname.startsWith(here.pathname);
-const ordinaryPath=path=>!/(?:^|\/)api\//i.test(path)&&!/auth|token|callback/i.test(path);
+const ordinaryPath=path=>!/(?:^|\/)api\//i.test(path)&&!/auth|token|callback|somniel-login/i.test(path);
 const mayBeAsset=url=>inScope(url)&&ordinaryPath(url.pathname)&&!url.search&&!url.hash;
 const expectedMime=(url,type)=>{
  if(url.pathname.endsWith('.js'))return /\b(?:java|ecma)script\b/i.test(type);
