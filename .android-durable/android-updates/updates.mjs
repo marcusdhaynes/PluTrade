@@ -26,13 +26,13 @@ if (plugin && main) {
       const policy = await plugin.status();
       if (current !== ticket || location.hash !== '#settings' || !policy.available) return;
       status.textContent = policy.blocked
-        ? 'Android requires approval for this update. Leave the diary closed; the app will not override Android restrictions.'
+        ? 'Android requires approval for this update. Leave PluTrade closed; the app will not override Android restrictions.'
         : policy.authorized
-          ? 'Signed APK updates can install after you close MeTABolic and only when Android permits.'
-          : 'Allow MeTABolic to install updates once through Android. An open diary will never be intentionally restarted.';
+          ? 'Signed APK updates can install after you close PluTrade and only when Android permits.'
+          : 'Allow PluTrade to install updates once through Android. An open session will never be intentionally restarted.';
       grant.hidden = policy.authorized;
       if (!section.isConnected) (main.querySelector('.grid') || main).append(section);
-    } catch { /* Leave the hosted diary and Android system policy unchanged. */ }
+    } catch { /* Leave the hosted app and Android system policy unchanged. */ }
   }
   new MutationObserver(changes => {
     if (changes.some(change => change.target === main)) void render();
