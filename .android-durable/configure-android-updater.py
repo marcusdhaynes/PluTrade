@@ -88,4 +88,11 @@ if not changes:
     raise SystemExit('Cannot locate the generated versionCode')
 if fixture:
     content = re.sub(r'(?m)^([ \t]*applicationId) +[\x22\x27][^\x22\x27]+[\x22\x27] *$', rf'\g<1> "{package}"', content)
+# Match the release tag instead of Capacitor's generic 1.0, and shrink the release build.
+content, changes = re.subn(r'(?m)^([ \t]*versionName) +[\x22\x27][^\x22\x27]*[\x22\x27] *$', rf'\g<1> "0.1.{version}"', content)
+if not changes:
+    raise SystemExit('Cannot locate the generated versionName')
+content, changes = re.subn(r'minifyEnabled false', 'minifyEnabled true\n            shrinkResources true', content)
+if not changes:
+    raise SystemExit('Cannot locate the generated release minifyEnabled')
 gradle.write_text(content)

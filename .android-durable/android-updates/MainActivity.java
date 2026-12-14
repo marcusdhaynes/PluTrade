@@ -21,6 +21,22 @@ public class MainActivity extends BridgeActivity {
         }
         registerPlugin(AndroidUpdatesPlugin.class);
         super.load();
+        // targetSdk 35 enforces edge-to-edge: keep web content clear of the status/navigation bars.
+        android.view.View root = (android.view.View) getBridge().getWebView().getParent();
+        if (root != null) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                int left, top, right, bottom;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                    left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
+                } else {
+                    left = insets.getSystemWindowInsetLeft(); top = insets.getSystemWindowInsetTop();
+                    right = insets.getSystemWindowInsetRight(); bottom = insets.getSystemWindowInsetBottom();
+                }
+                v.setPadding(left, top, right, bottom);
+                return insets;
+            });
+        }
     }
 
     @Override public void onDestroy() {
