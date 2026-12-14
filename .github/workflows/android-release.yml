@@ -1,0 +1,72 @@
+name: Android full release APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: plutrade-android-production
+  cancel-in-progress: false
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/main' && vars.ANDROID_PRODUCTION_STAGE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: android-production-staging
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build unsigned release with native updater
+        shell: bash
+        env:
+          CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          export VERSION="0.1.$(git rev-list --count HEAD)"
+          CODE="$(git rev-list --count HEAD)"
+          python3 stamp-version.py src/updates/update-check.ts
+          bash .android-durable/build-web.sh
+          cd .android-durable
+          npm install --no-audit --no-fund
+          npx cap add android
+          python3 configure-android-updater.py --production-cert "$CERT" --production-version "$CODE"
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+      - name: Sign APK with stable release key
+        shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then echo "::error::Signing secrets required"; exit 1; fi
+          APK=$(find .android-durable/android/app/build/outputs/apk/release -type f -name '*.apk' | head -n 1)
+          test -n "$APK"
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          base64 --decode ".github/signing/plutrade-release.p12.enc.b64" | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:KEYSTORE_PASSWORD > "$RUNNER_TEMP/release.p12"
+          mkdir -p android-output
+          "$TOOLS/zipalign" -f -p 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out android-output/PluTrade-Android.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs android-output/PluTrade-Android.apk | tee "$RUNNER_TEMP/certs.txt"
+          grep -qi "certificate SHA-256 digest: $CERT_SHA256" "$RUNNER_TEMP/certs.txt"
+          cd android-output && sha256sum PluTrade-Android.apk > PluTrade-Android.apk.sha256
+      - name: Publish proper GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="0.1.$(git rev-list --count HEAD)"
+          gh release create "v$VERSION" android-output/PluTrade-Android.apk android-output/PluTrade-Android.apk.sha256 --repo "$GITHUB_REPOSITORY" --title "PluTrade v$VERSION" --notes "Full PluTrade Android release." || gh release upload "v$VERSION" android-output/PluTrade-Android.apk android-output/PluTrade-Android.apk.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease=false --draft=false
