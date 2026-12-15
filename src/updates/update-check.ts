@@ -2,6 +2,7 @@
 // Checks this repo's GitHub Releases and compares semver against the current version.
 export const GITHUB_REPO = "marcusdhaynes/PluTrade";
 export const CURRENT_VERSION = "0.0.0"; // from package.json at rollout
+export function isNativeContext(): boolean { return typeof window !== "undefined" && (window as any).Capacitor?.isNativePlatform?.() === true; }
 
 export interface ReleaseInfo {
   version: string; // e.g. "1.2.3" (tag without leading "v")
@@ -27,6 +28,7 @@ export function compareSemver(a: string, b: string): number {
 }
 
 export async function fetchLatestRelease(): Promise<ReleaseInfo | null> {
+  if (!isNativeContext()) return null;
   const res = await fetch(
     `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
     { headers: { Accept: "application/vnd.github+json" } }
@@ -63,7 +65,6 @@ export function dismissVersion(version: string): void {
 /** Web apps refresh to the deployed version; native builds open the release page
  *  so the platform install flow (e.g. Android's install tap) can run. */
 export function applyUpdate(release: ReleaseInfo): void {
-  const isHttp = typeof window !== "undefined" && /^https?:$/.test(window.location.protocol);
-  if (isHttp) { window.location.reload(); return; }
+  if (!isNativeContext()) return;
   window.open(release.url, "_blank", "noopener");
 }

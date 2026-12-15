@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CURRENT_VERSION, fetchLatestRelease, compareSemver, applyUpdate, type ReleaseInfo } from "./update-check";
+import { CURRENT_VERSION, fetchLatestRelease, compareSemver, applyUpdate, isNativeContext, type ReleaseInfo } from "./update-check";
 
 /**
  * Updates section — rendered permanently at the very BOTTOM of Settings.
@@ -10,6 +10,7 @@ export function UpdatesSection() {
   const [status, setStatus] = useState<"idle" | "checking" | "uptodate" | "error">("idle");
 
   const check = async () => {
+    if (!isNativeContext()) return;
     setStatus("checking");
     try {
       const rel = await fetchLatestRelease();
@@ -21,6 +22,7 @@ export function UpdatesSection() {
 
   useEffect(() => { void check(); }, []);
 
+  if (!isNativeContext()) return null;
   const updateAvailable = latest && compareSemver(latest.version, CURRENT_VERSION) > 0;
 
   return (

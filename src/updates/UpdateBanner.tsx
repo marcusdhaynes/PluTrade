@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { checkForUpdate, applyUpdate, dismissVersion, isDismissed, type ReleaseInfo } from "./update-check";
+import { checkForUpdate, applyUpdate, dismissVersion, isDismissed, type ReleaseInfo, isNativeContext } from "./update-check";
 
 /**
  * Update ribbon — thin, top-center, neutral/theme-aware. See updates/UPDATES_SPEC.md.
@@ -10,6 +10,7 @@ export function UpdateBanner() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
 
   useEffect(() => {
+    if (!isNativeContext()) return;
     let alive = true;
     checkForUpdate()
       .then((r) => { if (alive && r && !isDismissed(r.version)) setRelease(r); })
@@ -17,7 +18,7 @@ export function UpdateBanner() {
     return () => { alive = false; };
   }, []);
 
-  if (!release) return null;
+  if (!isNativeContext() || !release) return null;
 
   const bar: React.CSSProperties = {
     position: "fixed", top: 8, left: "50%", transform: "translateX(-50%)",
