@@ -8,6 +8,7 @@ cd "$(dirname "$0")/../.."
 # Stage the interface FIRST: project.yml references sur/ios/www as a folder
 # reference and xcodegen fails if it is absent (deliberately not optional).
 # Run #9 shipped a 9,709-byte IPA with no interface in it at all.
+mkdir -p sur/dist/bundle && tar -xzf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle
 rm -rf sur/ios/www
 bash sur/tools/stage-interface.sh . sur/ios/www
 test -s sur/ios/www/index.html
