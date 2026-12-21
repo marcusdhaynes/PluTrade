@@ -1,0 +1,11 @@
+app-id: com.somniel.plutrade
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: plutrade
+finish-args: [--share=network, --socket=wayland, --socket=fallback-x11, --device=dri]
+modules:
+  - name: plutrade
+    buildsystem: simple
+    build-commands: [install -Dm755 plutrade /app/bin/plutrade]
+    sources: [{type: file, path: plutrade}] # CI-produced Tauri binary
