@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -uo pipefail
+exec > >(tee /tmp/sur-desktop.log) 2>&1
+set -e
+redact(){ sed -E 's/AIza[0-9A-Za-z_-]+/[REDACTED]/g; s/sk-[A-Za-z0-9_-]+/[REDACTED]/g; s/eyJ[A-Za-z0-9_.-]+/[REDACTED]/g; s/(ghp|github_pat)_[A-Za-z0-9_]+/[REDACTED]/g'; }
+on_exit(){ c=$?; sleep 1; if [ $c -ne 0 ]; then echo "::error::ERRORS: $(grep -iE 'error|failed|exception|not found|VERIFY|SECRET|cannot|TS[0-9]{4}|panic' /tmp/sur-desktop.log | tail -n 25 | redact | tr '\n' ' ' | tail -c 2200)"; echo "::error::TAIL: $(tail -c 1800 /tmp/sur-desktop.log | redact | tr '\n' ' ')"; fi; }; trap on_exit EXIT
 cd "$(dirname "$0")/../.."
 OS=$(uname -s)
 mkdir -p sur/dist/bundle && tar -xzf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle
@@ -29,7 +33,7 @@ python3 -c "import shutil,sys;shutil.make_archive(sys.argv[1],'zip','sur/desktop
 rm -rf "$D"; ls -l sur/desktop/dist/
 # --- Artifact verification: green CI must mean the app is IN the zip. ---
 # Zip entry names use '/' on every OS (zipfile), Windows included.
-if python3 --version >/dev/null 2>&1; then PY=python3; else PY=python; fi
+if python3 -c "import zipfile" >/dev/null 2>&1; then PY=python3; else PY=python; fi
 "$PY" sur/tools/verify-artifact.py zip "$D.zip" \
   --require '/plutrade-sur(\.exe)?$' \
   --require '/bundled/index\.html$' \
