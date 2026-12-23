@@ -94,14 +94,15 @@ SIGNED="sur/android/app/build/outputs/apk/release/PluTrade-android.apk"
 rm -f "$KS" "$RUNNER_TEMP/keystore.enc" "$ALIGNED"
 # --- Signature/structure diagnosis gate (fresh-install criteria) ---
 # apksigner verify --verbose prints scheme v1/v2/v3 results; require v2+v3.
+"$TOOLS/zipalign" -c -p 4 "$SIGNED"
 "$TOOLS/apksigner" verify --verbose --print-certs "$SIGNED" | tee /tmp/apksigner-verify.txt
 grep -q "Verified using v2 scheme.*: true" /tmp/apksigner-verify.txt || { echo "::error::APK v2 signature missing/false"; exit 1; }
 grep -q "Verified using v3 scheme.*: true" /tmp/apksigner-verify.txt || { echo "::error::APK v3 signature missing/false"; exit 1; }
-grep -E "Signer #1 certificate (DN|SHA-256 digest)" /tmp/apksigner-verify.txt || true
+grep -E "(Signer #1 certificate|V3\.0 Signer: certificate) (DN|SHA-256 digest)" /tmp/apksigner-verify.txt || true
 # Permanent-cert identity gate: digest must equal the provisioned var
 # (same var android-release.yml asserts). Missing var = provisioning gap.
 [ -n "${ANDROID_CERT_SHA256:-}" ] || { echo "::error::ANDROID_CERT_SHA256 var not provisioned (see sur-matrix.yml mapping); refusing to publish unverified-cert APK"; exit 1; }
-DIGEST=$(grep -oE "Signer #1 certificate SHA-256 digest: [0-9a-fA-F:]+" /tmp/apksigner-verify.txt | head -1 | sed 's/.*: //' | tr -d ':' | tr 'A-F' 'a-f')
+DIGEST=$(grep -oE "(Signer #1 certificate|V3\.0 Signer: certificate) SHA-256 digest: [0-9a-fA-F:]+" /tmp/apksigner-verify.txt | head -1 | sed 's/.*: //' | tr -d ':' | tr 'A-F' 'a-f')
 WANT=$(printf '%s' "$ANDROID_CERT_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')
 [ "$DIGEST" = "$WANT" ] || { echo "::error::APK cert SHA-256 does not match permanent cert var"; exit 1; }
 echo "cert SHA-256 matches permanent keystore var"
