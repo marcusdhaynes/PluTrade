@@ -1,0 +1,122 @@
+name: Exact public PluTrade APK offline install qualification
+on:
+  push:
+    branches: [verify/official-native-apk]
+    paths: ['.github/workflows/verify-official-native-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-native-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      APP: PluTrade
+      PACKAGE: com.somniel.plutrade.android
+      EXPECTED_SHA: e1903d3639b0c76c3f6771cf86e130b0fa7c997dac822e6fc4817f0c6d7ee4b2
+      EXPECTED_CERT: fb83fc38633f2ff1b43351680b3a036f933e586b4fc3076b315b8b17e45f812f
+      EXPECTED_SIZE: '1854268'
+    steps:
+      - name: Download exact immutable existing public release; verify identity and v2/v3 signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/official.apk"
+          curl -fLsS --retry 3 -o "$apk" https://github.com/marcusdhaynes/PluTrade/releases/download/v0.1.410/PluTrade-Android.apk
+          test "$(stat -c %s "$apk")" = "$EXPECTED_SIZE"
+          echo "$EXPECTED_SHA  $apk" | sha256sum -c -
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/official-cert.txt"
+          grep -Fqi "certificate SHA-256 digest: $EXPECTED_CERT" "$RUNNER_TEMP/official-cert.txt"
+          grep -Eq 'Verified using v2 scheme.*: true' "$RUNNER_TEMP/official-cert.txt"
+          grep -Eq 'Verified using v3 scheme.*: true' "$RUNNER_TEMP/official-cert.txt"
+          "$TOOLS/zipalign" -c -p 4 "$apk"
+          "$TOOLS/aapt" dump badging "$apk" > "$RUNNER_TEMP/official-badging.txt"
+          grep -F "package: name='$PACKAGE'" "$RUNNER_TEMP/official-badging.txt"
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/official-badging.txt"; then echo 'Refuse debug APK'; exit 1; fi
+          grep -E 'sdkVersion|targetSdkVersion|native-code|launchable-activity' "$RUNNER_TEMP/official-badging.txt" || true
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare offline fresh-launch qualification (no live account or app action)
+        run: |
+          cat > "$RUNNER_TEMP/qualify-official.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qualification"
+          CAP="$RUNNER_TEMP/qualification"
+          adb wait-for-device
+          echo "Emulator ABI list: $(adb shell getprop ro.product.cpu.abilist)"
+          # Disable all normal Android Internet connections before installing.
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          for i in {1..10}; do
+            adb shell dumpsys connectivity > "$CAP/connectivity.txt"
+            if grep -Eiq 'Active default network: (none|null)' "$CAP/connectivity.txt"; then break; fi
+            sleep 2
+          done
+          grep -Ei 'Active default network: (none|null)' "$CAP/connectivity.txt" || { echo "Offline isolation unconfirmed; refuse launch"; exit 1; }
+          adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
+          if ! adb install "$RUNNER_TEMP/official.apk" | tee "$CAP/install.txt"; then
+            echo "Exact public APK could not install on this emulator ABI. No substitute APK."
+            exit 1
+          fi
+          grep -x 'Success' "$CAP/install.txt"
+          adb shell pm path "$PACKAGE" | tee "$CAP/package.txt"
+          adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
+          for i in {1..15}; do
+            adb shell pidof "$PACKAGE" || true
+            adb shell dumpsys activity activities > "$CAP/activities.txt"
+            adb shell uiautomator dump /sdcard/official-ui.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/official-ui.xml "$CAP/ui.xml" >/dev/null 2>&1 || true
+            if adb shell pidof "$PACKAGE" >/dev/null && grep -E 'mResumedActivity|topResumedActivity' "$CAP/activities.txt" | grep -F "$PACKAGE" >/dev/null && python3 - "$CAP/ui.xml" "$PACKAGE" <<'PY'
+          import sys,re,xml.etree.ElementTree as E
+          try:
+              root=E.parse(sys.argv[1])
+          except (OSError,E.ParseError):
+              sys.exit(1)
+          labels=set()
+          for view in root.iter("node"):
+              if view.get("package") != sys.argv[2] or view.get("class")!="android.webkit.WebView":
+                  continue
+              for n in list(view.iter("node"))[1:]:
+                  bounds=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+                  if len(bounds)!=4 or bounds[2]<=bounds[0] or bounds[3]<=bounds[1]:
+                      continue
+                  for key in ("text","content-desc"):
+                      value=n.get(key,"").strip()
+                      if value: labels.add(value)
+          print("Visible app WebView labels:", sorted(labels)[:20])
+          sys.exit(0 if len(labels)>=2 else 1)
+          PY
+            then
+              adb exec-out screencap -p > "$CAP/screen.png"
+              echo "PASS: pinned official APK installed, app process foregrounded and visible WebView UI rendered offline. No login or live functionality exercised."
+              exit 0
+            fi
+            sleep 2
+          done
+          adb exec-out screencap -p > "$CAP/screen.png" || true
+          adb logcat -d -v brief -s chromium:W AndroidRuntime:E > "$CAP/logcat.txt" || true
+          echo "Exact install succeeded but offline foreground/render gate failed"
+          exit 1
+          SH
+      - name: Install and launch the exact signed APK, no rebuild
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash "$RUNNER_TEMP/qualify-official.sh"
+      - name: Save synthetic emulator evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-native-install-evidence
+          path: ${{ runner.temp }}/qualification/
+          if-no-files-found: ignore
