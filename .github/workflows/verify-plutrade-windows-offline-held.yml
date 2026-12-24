@@ -6,7 +6,34 @@ on:
 permissions:
   contents: read
 jobs:
+  canonical-bundle:
+    if: github.repository == 'marcusdhaynes/PluTrade' && github.ref == 'refs/heads/verify/plutrade-windows-offline-research-held'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Build exact canonical Linux production source and local tests
+        shell: bash
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm run lint
+          pnpm run test:paper
+          pnpm run build
+          node plutrade-windows-factory/verify-canonical.mjs
+          rm -rf dist/api dist/sw.js dist/somniel-login.js
+          node --input-type=module -e 'import fs from "node:fs";import{createHash}from"node:crypto";const files=fs.readdirSync("dist",{recursive:true,withFileTypes:true}).filter(x=>x.isFile()).map(x=>(x.parentPath+"/"+x.name).replace(/^dist\//,"")).sort();fs.writeFileSync("dist/factory-integrity.json",JSON.stringify(Object.fromEntries(files.map(p=>[p,createHash("sha256").update(fs.readFileSync("dist/"+p)).digest("hex")]))))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-canonical-static-held
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
   exact-windows:
+    needs: canonical-bundle
     if: github.repository == 'marcusdhaynes/PluTrade' && github.ref == 'refs/heads/verify/plutrade-windows-offline-research-held'
     runs-on: windows-2022
     timeout-minutes: 40
@@ -17,15 +44,14 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - name: Build exact canonical main and local tests
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-canonical-static-held
+          path: dist
+      - name: Verify exact Linux-qualified static bytes before native build
         shell: bash
         run: |
-          npm install --global pnpm@11.25.0
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm run lint
-          pnpm run test:paper
-          pnpm run build
-          node plutrade-windows-factory/verify-canonical.mjs
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";import{createHash}from"node:crypto";const expected=JSON.parse(fs.readFileSync("dist/factory-integrity.json"));fs.unlinkSync("dist/factory-integrity.json");const files=fs.readdirSync("dist",{recursive:true,withFileTypes:true}).filter(x=>x.isFile()).map(x=>(x.parentPath+"/"+x.name).replaceAll("\\","/").replace(/^dist\//,"")).sort();assert.deepEqual(files,Object.keys(expected).sort());for(const p of files)assert.equal(createHash("sha256").update(fs.readFileSync("dist/"+p)).digest("hex"),expected[p],p);console.log("PASS exact Linux-qualified static bytes",files.length)'
       - name: Build immutable held native fixture
         shell: bash
         run: |
