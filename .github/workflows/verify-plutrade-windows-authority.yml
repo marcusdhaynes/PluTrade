@@ -1,0 +1,52 @@
+name: Read-only PluTrade production source authority
+on:
+  push:
+    branches: [verify/plutrade-windows-authority]
+    paths: ['.github/workflows/verify-plutrade-windows-authority.yml']
+permissions:
+  contents: read
+jobs:
+  authority:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: f40926c7dcc2e3983b0c9c274a8a71b89af9b6c6, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Verify live version marker (static GET only; no API)
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const origin='https://plutrade.com/',expected='f40926c7dcc2e3983b0c9c274a8a71b89af9b6c6';
+          async function get(p){const u=new URL(p,origin);u.searchParams.set('verify',expected+'-'+Date.now());const r=await fetch(u,{redirect:'error',cache:'no-store',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(25000)});assert.ok(r.ok,p+' HTTP '+r.status);assert.equal(new URL(r.url).origin,new URL(origin).origin);return r.text()}
+          const rev=JSON.parse(await get('version.json'));const html=await get('');
+          const marker=html.match(/name="plutrade-build" content="([a-f0-9]{40})"/)?.[1];
+          console.log('Live version.json sha:',rev.sha,'Live index marker:',marker,'Requested main source:',expected);
+          assert.equal(rev.sha,expected,'Live revision differs; hold');assert.equal(marker,expected,'Live HTML differs; hold');
+          NODE
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Rebuild exact live revision and compare all bundled JS/CSS/image assets byte-for-byte
+        env:
+          VITE_BUILD_SHA: f40926c7dcc2e3983b0c9c274a8a71b89af9b6c6
+        run: |
+          pnpm run build
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const origin='https://plutrade.com/',expected=process.env.VITE_BUILD_SHA;
+          const digest=b=>createHash('sha256').update(b).digest('hex');
+          const walk=p=>fs.readdirSync(p,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(p,e.name)):path.join(p,e.name));
+          const local=fs.readFileSync('dist/index.html','utf8');
+          const expectedHtml=local.replace('</head>','<meta name="plutrade-build" content="'+expected+'" /></head>');
+          async function get(p){const u=new URL(p,origin);u.searchParams.set('verify',expected+'-'+Date.now());const r=await fetch(u,{redirect:'error',cache:'no-store',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(25000)});assert.ok(r.ok,p+' HTTP '+r.status);assert.equal(new URL(r.url).origin,new URL(origin).origin);return Buffer.from(await r.arrayBuffer())}
+          const rev=JSON.parse(await get('version.json')),html=await get('');
+          assert.equal(rev.sha,expected);assert.equal(html.toString(),expectedHtml,'Live index exact bytes differ');
+          const assets=walk('dist/assets').map(p=>p.replace(/^dist\//,''));
+          assert.ok(assets.length>=2 && assets.length<250);
+          for(const p of assets){const a=fs.readFileSync('dist/'+p),b=await get(p);assert.equal(digest(a),digest(b),'Public asset byte difference '+p);console.log('Exact asset',p,a.length,digest(a))}
+          // All verified requests are static public application assets. No external financial APIs, account or trades.
+          console.log('PASS exact main production revision, index and',assets.length,'assets matched live byte-for-byte');
+          NODE
