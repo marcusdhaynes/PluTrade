@@ -48,7 +48,13 @@ try{
  await call('Page.reload');await waitChart();
  await call('Page.removeScriptToEvaluateOnNewDocument',{identifier:script.identifier});
  const legend=await text('#chart-top-legend-header');
- assert.match(legend,/BTCUSD.*Coinbase/i);assert.match(legend,/1079\.25/);
+ assert.match(legend,/BTCUSD.*Coinbase/i);
+ // Legend may show the candle beneath the existing mouse position, not the latest candle.
+ const shown=legend.match(/O ([\d.]+)\s+H ([\d.]+)\s+L ([\d.]+)\s+C ([\d.]+)/);
+ assert.ok(shown,'Chart must display exact OHLC from a fixture candle');
+ const [o,h,l,c]=shown.slice(1).map(Number);
+ assert.ok(Number.isInteger(o)&&o>=1000&&o<=1079);
+ assert.deepEqual([h,l,c],[o+2,o-1,o+.25]);
  console.log('PASS actual Coinbase chart renderer populated only via synthetic QA fixture, no provider HTTP request');
  if(mode==='restart'){
   await click('#desktop-save-chart-btn');await poll(()=>exists(modal));
