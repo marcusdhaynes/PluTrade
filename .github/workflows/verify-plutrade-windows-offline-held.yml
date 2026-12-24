@@ -1,0 +1,90 @@
+name: PluTrade held Windows offline research feasibility
+on:
+  push:
+    branches: [verify/plutrade-windows-offline-research-held]
+    paths: ['plutrade-windows-factory/**', '.github/workflows/verify-plutrade-windows-offline-held.yml']
+permissions:
+  contents: read
+jobs:
+  exact-windows:
+    if: github.repository == 'marcusdhaynes/PluTrade' && github.ref == 'refs/heads/verify/plutrade-windows-offline-research-held'
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Build exact canonical main and local tests
+        shell: bash
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm run lint
+          pnpm run test:paper
+          pnpm run build
+          node plutrade-windows-factory/verify-canonical.mjs
+      - name: Build immutable held native fixture
+        shell: bash
+        run: |
+          node --check plutrade-windows-factory/proof.mjs
+          cd plutrade-windows-factory
+          npx --yes @tauri-apps/cli@2 icon ../public/pwa-icon.svg
+          cargo build --release --manifest-path src-tauri/Cargo.toml
+          cargo test --release --manifest-path src-tauri/Cargo.toml
+          mkdir -p held
+          cp src-tauri/target/release/plutrade-offline-factory.exe held/PluTrade-windows-x64-offline-research-UNSIGNED-HELD.exe
+      - name: Real Windows app with all EXE and WebView egress blocked
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $source=@(Get-ChildItem -LiteralPath 'plutrade-windows-factory/held' -Recurse -File)
+          if($source.Count -ne 1){throw 'Expected lone EXE'}
+          $dir=New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/plutrade-single"
+          Copy-Item $source[0].FullName $dir.FullName
+          $exe=Join-Path $dir.FullName $source[0].Name
+          $hash=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if((Get-AuthenticodeSignature $exe).Status -ne 'NotSigned'){throw 'Expected unsigned'}
+          Write-Host "Exact held unsigned $($source[0].Length) bytes SHA256 $hash"
+          $runtime=@(Get-ChildItem -LiteralPath "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -Filter msedgewebview2.exe -File -Recurse -ErrorAction SilentlyContinue)
+          $runtime+=@(Get-ChildItem -LiteralPath "$env:ProgramFiles\Microsoft\EdgeWebView\Application" -Filter msedgewebview2.exe -File -Recurse -ErrorAction SilentlyContinue)
+          $runtime=@($runtime | Sort-Object FullName -Unique)
+          if($runtime.Count -lt 1){throw 'WebView2 missing'}
+          $old=@(Get-NetFirewallProfile | Select-Object Name,Enabled);$rules=@();$p=$null
+          $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:RUNNER_TEMP ('plutrade-qa-'+[guid]::NewGuid())
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--disable-background-networking --disable-component-update --disable-sync --remote-debugging-port=19222 --remote-debugging-address=127.0.0.1'
+          try{
+            Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True
+            foreach($program in @($exe)+@($runtime|ForEach-Object FullName)){
+              $name='PluTrade-held-'+[guid]::NewGuid()
+              New-NetFirewallRule -Name $name -DisplayName $name -Direction Outbound -Action Block -Program $program -Profile Any -Enabled True | Out-Null
+              $rules+=$name
+              $rule=Get-NetFirewallRule -Name $name
+              if($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block'){throw 'Egress isolation failed'}
+            }
+            if(@(Get-NetFirewallProfile|Where-Object Enabled -ne 'True').Count){throw 'Firewall disabled'}
+            foreach($mode in @('first','restart')){
+              if((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash -or @(Get-ChildItem $dir.FullName -Recurse -File).Count -ne 1){throw 'Exact EXE changed'}
+              $p=Start-Process -FilePath $exe -WorkingDirectory $dir.FullName -PassThru
+              $deadline=(Get-Date).AddSeconds(75)
+              do{Start-Sleep -Seconds 2;$p.Refresh();if($p.HasExited){throw "Native process exited $($p.ExitCode)"};if($p.MainWindowHandle -ne [IntPtr]::Zero){break}}until((Get-Date) -gt $deadline)
+              if($p.MainWindowHandle -eq [IntPtr]::Zero){throw 'No native window'}
+              node plutrade-windows-factory/proof.mjs $mode
+              if($LASTEXITCODE -ne 0){throw 'Actual native proof failed'}
+              if(!$p.CloseMainWindow() -or !$p.WaitForExit(15000) -or $p.ExitCode -ne 0){throw 'Close failed'}
+              $p=$null;Start-Sleep -Seconds 2
+            }
+          }finally{
+            if($p -and !$p.HasExited){Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue}
+            foreach($name in $rules){Remove-NetFirewallRule -Name $name -ErrorAction SilentlyContinue}
+            foreach($profile in $old){Set-NetFirewallProfile -Profile $profile.Name -Enabled $profile.Enabled -ErrorAction SilentlyContinue}
+          }
+      - if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plutrade-windows-offline-research-HELD
+          path: plutrade-windows-factory/held/PluTrade-windows-x64-offline-research-UNSIGNED-HELD.exe
+          retention-days: 3
+          if-no-files-found: error
