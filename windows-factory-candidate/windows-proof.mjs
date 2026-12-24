@@ -57,7 +57,7 @@ try{
  assert.deepEqual([h,l,c],[o+2,o-1,o+.25]);
  console.log('PASS actual Coinbase chart renderer populated only via synthetic QA fixture, no provider HTTP request');
  if(mode==='restart'){
-  await click('#desktop-save-chart-btn');await poll(()=>exists(modal));
+  await click('#desktop-save-chart-btn,button[title="Save and restore charts"]');await poll(()=>exists(modal));
   assert.ok((await text(modal)).includes(fixtureName));
   await click(modal+' button[title="Restore saved chart"]');await poll(async()=>!(await exists(modal)));
   await poll(async()=>String(await evaluate("localStorage.getItem('tv_timeframe')"))==='5m');
@@ -67,18 +67,20 @@ try{
   await click('#right-tab-news');assert.ok((await text('#right-sidebar-content-pane')).includes('No verified market-news feed is connected'));
   await click('#right-tab-orderbook');await poll(()=>exists('#right-sidebar-content-pane'));
   await click('#right-tab-watchlist');
-  for(const sel of ['#percent-scale-toggle','#log-scale-toggle']){
-   const before=await classes(sel);await click(sel);await poll(async()=>await classes(sel)!==before);await click(sel);await poll(async()=>await classes(sel)===before);
-  }
-  await click('#tf-btn-5m');await poll(async()=>String(await evaluate("localStorage.getItem('tv_timeframe')"))==='5m');await waitChart();
-  await click('#open-indicators-modal-btn');await poll(()=>exists('#indicators-modal-window'));await click('#close-indicators-modal-btn');
-  await click('#desktop-save-chart-btn');await poll(()=>exists(modal));
+  // Latest source removed the old percent/log toggle IDs. Use actual present renderer controls.
+  await click('button[aria-label="Hide price series"]');await poll(()=>exists('button[aria-label="Show price series"]'));
+  await click('button[aria-label="Show price series"]');await poll(()=>exists('button[aria-label="Hide price series"]'));
+  await click('button[aria-label="Chart options"]');
+  await evaluate('(()=>{const b=[...document.querySelectorAll("button[role=menuitem]")].find(e=>e.innerText.trim()==="Fit all candles");if(!b)throw Error("Fit all candles missing");b.click();return true;})()');
+  if(await exists('#tf-btn-5m'))await click('#tf-btn-5m');else{await click('#chart-timeframe-dropdown-trigger');await click('button[aria-label="Choose timeframe 5m"]');}await poll(async()=>String(await evaluate("localStorage.getItem('tv_timeframe')"))==='5m');await waitChart();
+  await click('button[aria-label="Edit chart indicators"]');await poll(()=>exists('#indicators-modal-window'));await click('#close-indicators-modal-btn');
+  await click('#desktop-save-chart-btn,button[title="Save and restore charts"]');await poll(()=>exists(modal));
   await evaluate('(()=>{const label=[...document.querySelectorAll('+JSON.stringify(modal+' label')+')].find(e=>e.innerText.includes("Chart name"));const input=label?.querySelector("input");if(!input)throw Error("chart name unavailable");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,'+JSON.stringify(fixtureName)+');input.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
   await evaluate('(()=>{const b=[...document.querySelectorAll('+JSON.stringify(modal+' button')+')].find(e=>e.innerText.trim()==="Save locally");if(!b)throw Error("Save locally unavailable");b.click();return true;})()');
   await poll(async()=>(await text(modal)).includes(fixtureName));
   await click(modal+' button[title="Restore saved chart"]');await poll(async()=>!(await exists(modal)));
   assert.equal(await evaluate("localStorage.getItem('tv_timeframe')"),'5m');
-  console.log('PASS actual dashboard sidebar, chart scale/timeframe, indicator dialog and local save/restore controls; no orders placed');
+  console.log('PASS actual dashboard sidebar, price-series visibility/fit/timeframe, indicator dialog and local save/restore controls; no orders placed');
  }
 }catch(e){try{console.error('QA dashboard diagnostic',JSON.stringify({legend:await text('#chart-top-legend-header'),recovery:await text('#chart-data-recovery'),mode,fixture:await evaluate("window.__qaSyntheticHistory||null")}))}catch{}throw e;}
 finally{ws.close();}
