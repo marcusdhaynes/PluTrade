@@ -13,6 +13,9 @@
   var OPEN_SELECTORS = [];
   var BASE = 'https://marcusdhaynes.github.io/Somniel/somniel-login/v1/';
   var PORTAL = 'https://marcusdhaynes.github.io/Somniel/somniel-login/account/';
+  var OWNER_APP = 'plutrade-live', OWNER_CALLBACK = 'https://plutrade.com/', RELAY = 'plutrade_oauth';
+  var ownerAdapter = null, ownerControl = null, ownerReturn = null;
+  var canonical = location.origin + location.pathname === OWNER_CALLBACK;
 
   var panel = null, identityMod = null, accountMod = null, identity = null;
   var user = null, providers = {}, busy = false;
@@ -29,11 +32,24 @@
   var callbackCode = null, callbackError = false;
   try {
     var url = new URL(location.href);
-    if (pending && url.searchParams.has('code')) {
+    if (canonical && url.searchParams.has('shellagram_result') && url.searchParams.has('shellagram_state')) {
+      ownerReturn = url.href;
+    } else if (canonical && url.searchParams.has(RELAY)) {
+      var nonce = url.searchParams.get(RELAY), relayCode = url.searchParams.get('code');
+      var relayValid = pending && pending.nonce === nonce && /^[-A-Za-z0-9_]{32}$/.test(nonce || '') &&
+        /^[-A-Za-z0-9_]{43}$/.test(pending.verifier || '') && Date.now() - pending.time >= 0 &&
+        Date.now() - pending.time < 600000 && url.searchParams.getAll(RELAY).length === 1;
+      if (relayValid) {
+        if (!url.searchParams.has('error') && relayCode && relayCode.length <= 2048 && url.searchParams.getAll('code').length === 1) callbackCode = relayCode;
+        else callbackError = true;
+        for (var k of [RELAY,'code','error','error_description']) url.searchParams.delete(k);
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } else if (pending && !pending.nonce && url.searchParams.has('code')) {
       callbackCode = url.searchParams.get('code');
       url.searchParams.delete('code');
       history.replaceState(null, '', url.pathname + url.search + url.hash);
-    } else if (pending && url.searchParams.has('error')) {
+    } else if (pending && !pending.nonce && url.searchParams.has('error')) {
       callbackError = true;
       url.searchParams.delete('error');
       url.searchParams.delete('error_description');
@@ -88,6 +104,16 @@
       identity = new identityMod.SomnielIdentity(undefined, undefined,
         keep ? localStorage : sessionStorage,
         { sessionKey: keep ? identityMod.SHARED_SESSION_KEY : KEY + '.session.v1' });
+      if (canonical) {
+        try {
+          var ownerModules = await Promise.all([import(BASE+'direct-owner-consent-client.mjs'+bust),import(BASE+'shellagram-owner-consent-config.mjs'+bust)]);
+          var cfg = ownerModules[1].qualifiedShellagramOwnerConsent(OWNER_APP,OWNER_CALLBACK);
+          if (cfg) ownerAdapter = ownerModules[0].createDirectOwnerConsentAdapter({identity:identity,storage:sessionStorage,appId:OWNER_APP,...cfg,postLaunch:function({action,launch}){
+            var f=document.createElement('form');f.method='POST';f.action=action;f.target='_top';
+            var i=document.createElement('input');i.type='hidden';i.name='launch';i.value=launch;f.append(i);document.body.append(f);f.submit();
+          }});
+        } catch(e) {}
+      }
       return true;
     } catch (e) {
       panel = null; identity = null;
@@ -119,7 +145,7 @@
   }
   function wire() {
     root.querySelectorAll('[data-provider-id]').forEach(function (b) {
-      b.addEventListener('click', function () { startProvider(b); });
+      b.addEventListener('click', function (event) { return startProvider(b,event); });
     });
     var box = root.querySelector('#keepSignedIn');
     if (box) box.addEventListener('change', applyKeep);
@@ -128,7 +154,8 @@
     if (!panel || !identity) { renderFallback(); return; }
     ensureRoot();
     if (!root.hasAttribute('data-somniel-login')) {
-      panel.mountSomnielLogin(root, { appName: APP_NAME, compact: true, inlineAccount: true });
+      var mounted=panel.mountSomnielLogin(root, { appName: APP_NAME, compact: true, inlineAccount: true, shellagramConsent:ownerAdapter?{officialOwnerApprovalReady:true,startOfficialOwnerApproval:args=>ownerAdapter.afterPkce(args)}:null });
+      ownerControl=mounted?.shellagramConsent;
       wire();
     }
     var box = root.querySelector('#keepSignedIn');
@@ -147,7 +174,7 @@
     panel.showSomnielSignIn(root);
     if (panel.applyProviderAvailability) panel.applyProviderAvailability(root, providers, busy);
   }
-  async function startProvider(b) {
+  async function startProvider(b,event) {
     if (busy || !identity) return;
     var info = (panel.PROVIDERS || []).find(function (p) { return p.id === b.dataset.providerId; });
     var provider = info && info.auth;
@@ -155,16 +182,26 @@
       status('That sign-in option is not configured yet.');
       return;
     }
+    var requested=ownerControl?.takeIntent(provider,event)===true;
     busy = true;
     if (panel.applyProviderAvailability) panel.applyProviderAvailability(root, providers, true);
     try {
       applyKeep();
       status('Opening secure sign-in…');
       var verifier = encode(crypto.getRandomValues(new Uint8Array(32)));
-      sessionStorage.setItem(KEY + '.pkce.v1', JSON.stringify({ verifier: verifier, time: Date.now() }));
       var challenge = encode(new Uint8Array(
         await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
-      location.assign(identityMod.oauthURL(provider, location.origin + location.pathname, challenge));
+      if(canonical){
+        var nonce=encode(crypto.getRandomValues(new Uint8Array(24)));
+        var optedIn=ownerAdapter?.capture({requested,provider,challenge})===true;
+        sessionStorage.setItem(KEY+'.pkce.v1',JSON.stringify({verifier,nonce,provider,time:Date.now()}));
+        var params=new URLSearchParams({[RELAY]:'1',origin:location.origin,nonce,provider,challenge});
+        if(optedIn&&provider==='custom:telegram')params.set('owner_consent','1');
+        location.assign(PORTAL+'#'+params.toString());
+      }else{
+        sessionStorage.setItem(KEY+'.pkce.v1',JSON.stringify({verifier,time:Date.now()}));
+        location.assign(identityMod.oauthURL(provider, location.origin + location.pathname, challenge));
+      }
     } catch (e) {
       busy = false;
       status((e && e.message) || 'Sign-in could not start.');
@@ -177,6 +214,7 @@
     await render();
   }
   async function signOut() {
+    ownerAdapter?.clear();
     var shared = identity && identityMod && identity.sessionKey === identityMod.SHARED_SESSION_KEY;
     try { if (identity) await identity.signOut(); } catch (e) {}
     if (shared) { try { localStorage.removeItem(identityMod.SHARED_SESSION_KEY); } catch (e) {} }
@@ -246,13 +284,24 @@
       if (!user) render();
     }).catch(function () {});
     try {
-      if (callbackCode && pending && pending.verifier) {
+      if(ownerReturn){
+        var restored=await identity.restore().catch(()=>false);
+        if(restored&&ownerAdapter)await ownerAdapter.completeOwnerReturn(ownerReturn);
+        var cleaned=new URL(location.href);
+        for(var k of ['shellagram_result','shellagram_state'])cleaned.searchParams.delete(k);
+        history.replaceState(null,'',cleaned.pathname+cleaned.search+cleaned.hash);
+        ownerReturn=null;
+        if(restored)await refreshUser();
+      } else if (callbackCode && pending && pending.verifier) {
         await identity.exchangeCode(callbackCode, pending.verifier);
         sessionStorage.removeItem(KEY + '.pkce.v1');
         callbackCode = null;
+        var ownerResult=await ownerAdapter?.afterPkce({provider:pending.provider,verifier:pending.verifier,verifiedSignIn:true});
+        if(ownerResult?.kind==='approval-pending'){readyResolve(true);return true;}
         await refreshUser();
         if (FLOATING || OPEN_SELECTORS.length) openDialog();
       } else if (callbackError) {
+        ownerAdapter?.clear();
         sessionStorage.removeItem(KEY + '.pkce.v1');
         callbackError = false;
         await render();
@@ -262,6 +311,7 @@
         await refreshUser();
       }
     } catch (e) {
+      ownerAdapter?.clear();
       user = null;
       emit();
       await render();

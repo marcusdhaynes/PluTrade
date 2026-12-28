@@ -1,0 +1,20 @@
+name: Shellagram owner consent relay contract
+on:
+  push:
+    branches: [owner-consent-release]
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check public/somniel-login.js
+      - name: Exact canonical consent adapter fixture
+        run: |
+          mkdir -p _ownerfixtures
+          for file in direct-owner-consent-client.mjs shellagram-consent-intent.mjs; do curl --fail --silent --show-error --location "https://raw.githubusercontent.com/marcusdhaynes/Somniel/5f54ccd3c66c5e3d49b36ba36257f76569d9467e/public/somniel-login/v1/$file" -o "_ownerfixtures/$file"; done
+      - run: node --experimental-vm-modules --test tests/owner-consent-behavior.test.mjs
