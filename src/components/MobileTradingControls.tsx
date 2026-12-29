@@ -2,6 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import type {ChartEntryTrail} from '../services/chartExitEditing';
 import {useExclusiveWindow} from '../services/exclusiveWindow';
 import type {Asset,PaperPosition} from '../types';
+import {formatAccountMoney,type AccountPerformance} from '../services/accountPerformance';
+import {AccountPerformanceSummary} from './AccountPerformanceSummary';
 import type {PaperExitMode} from '../services/paperOrders';
 import {exitPriceFromValue,exitValueFromPrice} from '../services/paperOrders';
 import {DEFAULT_DYNAMIC_TRAIL,validDynamicTrail,DYNAMIC_TRAIL_TIMEFRAMES,type DynamicTrailingSettings} from '../services/dynamicTrailing';
@@ -13,6 +15,7 @@ interface Props {
   accountEquity:number;
   availableEquity:number;
   accountBalance:number;
+  activeAccountMetrics:AccountPerformance|null;
   activeAccountName?:string|null;
   activeAccountId?:string|null;
   availableAccounts?:Array<{id:string;name:string;currency:string}>;
@@ -49,7 +52,7 @@ const numeric=(n:number,digits=6)=>Number.isFinite(n)?n.toLocaleString(undefined
 /** A single, always-visible mobile trade row. Long-press SL/TP to reveal all
  * supported exit types without making a tap on a small screen execute a trade. */
 export const MobileTradingControls:React.FC<Props>=({
-  asset,position,accountEquity,availableEquity,accountBalance,activeAccountName,activeAccountId,
+  asset,position,accountEquity,availableEquity,accountBalance,activeAccountMetrics,activeAccountName,activeAccountId,
   availableAccounts=[],onSelectAccount,onManageAccounts,onEditAccount,accountCurrency='USD',
   accountUnrealizedPnl=0,quickSize,onQuickSize,preparedExits,onPrepareExit,onClearPreparedExit,preparedTrail,onPrepareTrail,
   onEnter,onOpenOrder,orderSetupSaved=false,orderWindowOpen=false,onResetOrderSetup,onResetPositionExit,onOpenPaperWorkspace,onExit,onEditStops,onEditTargets,onAdvancedConditional,editRequest,children,
@@ -229,8 +232,7 @@ export const MobileTradingControls:React.FC<Props>=({
       amount>=100?amount.toFixed(0):amount.toFixed(2);
     return (value<0?'-':value>0?'+':'')+abbr;
   };
-  const moneyLabel=(value:number)=>value.toLocaleString(undefined,{style:'currency',
-    currency:accountCurrency||'USD',maximumFractionDigits:2});
+  const moneyLabel=(value:number)=>formatAccountMoney(value,accountCurrency);
   const baseButton='flex-[1_1_0%] min-w-0 h-[21px] rounded border border-[#3c4658] bg-[#232b39] px-px text-[10px] leading-[19px] font-semibold tracking-tight text-[#d6e2f4] active:bg-[#355172] touch-manipulation';
   const close=()=>{clearHold();setPanel(null);setError('');};
   const orderControlsRef=useRef<HTMLDivElement>(null);
@@ -461,6 +463,8 @@ export const MobileTradingControls:React.FC<Props>=({
       {accountMenuOpen&&<section id="mobile-account-picker" role="dialog" aria-label="Choose trading account"
         className="mb-1 max-h-[min(50dvh,320px)] overflow-y-auto rounded border border-[#425574] bg-[#172538] p-2 text-[#e2ebfb] shadow-2xl">
         <div className="mb-1 text-[11px] font-bold">Active Trading Account</div>
+        <div className="text-[11px] font-semibold truncate">{activeAccountName||'Account'}</div>
+        <AccountPerformanceSummary metrics={activeAccountMetrics} currency={accountCurrency}/>
         {availableAccounts.length===0&&<p className="text-[#94a6c0]">No account loaded</p>}
         {availableAccounts.map(account=><button type="button" key={account.id}
           aria-label={'Use account '+account.name} aria-pressed={account.id===activeAccountId}

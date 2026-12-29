@@ -44,6 +44,7 @@ import { BottomToolbar } from './components/BottomToolbar';
 import { BottomTradingPanel } from './components/BottomTradingPanel';
 import { PaperTradeTicket } from './components/PaperTradeTicket';
 import { MobileTradingControls } from './components/MobileTradingControls';
+import { accountPerformance } from './services/accountPerformance';
 import {ViewportPortal} from './components/FloatingPortal';
 import { PaperAccountModal } from './components/PaperAccountModal';
 import { SavedChartsModal } from './components/SavedChartsModal';
@@ -539,6 +540,7 @@ export default function App() {
   };
   const activePaperRecord=paperAccounts.accounts.find(a=>a.id===paperAccounts.activeId)||paperAccounts.accounts[0];
   const paperPortfolio=activePaperRecord.portfolio;
+  const activeAccountMetrics=paperStorageBlockedRef.current?null:accountPerformance(paperPortfolio);
   const {account:paperAccount,positions:paperPositions,fills:paperFills}=paperPortfolio;
   const conditionalOrders=activePaperRecord.orders;
   const setPaperPortfolio=(action:PaperPortfolio|((prev:PaperPortfolio)=>PaperPortfolio))=>
@@ -2167,6 +2169,7 @@ export default function App() {
             asset={activeAsset} position={activePosition}
             accountEquity={paperAccount.equity} availableEquity={withOrderReservations(paperPortfolio).account.availableFunds}
             accountBalance={paperAccount.balance}
+            activeAccountMetrics={activeAccountMetrics}
             accountUnrealizedPnl={paperAccount.unrealizedPnL}
             accountCurrency={paperPortfolio.settings.currency}
             activeAccountName={activePaperRecord?.portfolio.account.name??null}

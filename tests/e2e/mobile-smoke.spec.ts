@@ -1417,3 +1417,33 @@ test('desktop workspace bars and both native chart axes use the bottom button st
   }
  }finally{await context.close();}
 });
+
+test('mobile active account picker displays ledger balance, net performance and settled fees',async ({page})=>{
+  const {seedPerformanceAccounts}=await import('./account-performance-fixture');
+  await seedPerformanceAccounts(page);
+  await page.setViewportSize({width:320,height:750});
+  await page.goto('./');
+  const button=page.locator('#mobile-active-account-btn');
+  await button.click();
+  const picker=page.getByRole('dialog',{name:'Choose trading account'});
+  await expect(picker).toBeVisible();
+  const metric=(id:string)=>picker.locator('[data-account-metric="'+id+'"]');
+  await expect(metric('balance')).toHaveText('$1,030.00');
+  await expect(metric('pnl')).toHaveText('+$50.00');
+  await expect(metric('pnl-percent')).toHaveText('+5.00%');
+  await expect(metric('fees-percent')).toHaveText('1.00%');
+  const box=await picker.boundingBox();
+  expect(box!.x+box!.width).toBeLessThanOrEqual(321);
+  await picker.getByRole('button',{name:'Use account Loss QA'}).click();
+  await expect(button).toContainText('Loss QA');
+  await button.click();
+  await expect(metric('balance')).toHaveText('475.00 USDT');
+  await expect(metric('pnl')).toHaveText('-35.00 USDT');
+  await expect(metric('pnl-percent')).toHaveText('-7.00%');
+  await expect(metric('fees-percent')).toHaveText('1.00%');
+  await picker.getByRole('button',{name:'Use account Zero QA'}).click();
+  await button.click();
+  await expect(metric('balance')).toHaveText('0.00 EUR');
+  await expect(metric('pnl-percent')).toHaveText('N/A');
+  await expect(metric('fees-percent')).toHaveText('N/A');
+});
