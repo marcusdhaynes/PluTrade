@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {bindSomnielAdapter} from '../services/somnielMount';
 import {CLOUD_DOCUMENTS,cloudGet,cloudPut,cloudSignIn,cloudSignUp,
  readLocalCloudDocument,restoreCloudDocument,type CloudSession,
  type CloudKey,type RemoteCloudDocument} from '../services/cloudSync';
@@ -18,24 +19,25 @@ export const CloudSyncPanel:React.FC=()=>{
  // primary sign-in; its token is a session for this same Supabase project.
  // Email/password below remains for existing cloud accounts.
  useEffect(()=>{
-  const api=(window as any).PluTradeSomniel;
-  if(!api)return;
-  if(somnielRef.current)api.mountInto(somnielRef.current);
   let live=true;
-  const sync=async()=>{
-   const u=api.user&&api.user();
-   if(!u||!live)return;
-   try{
-    const token=await api.token();
-    if(!live)return;
-    setSession({accessToken:token,email:u.email||'Somniel account',
-     expiresAt:Date.now()+55*60*1000});
-    await refresh(token);
-   }catch{/* cloud check can be retried from the panel */}
-  };
-  const off=api.onChange?api.onChange(()=>{void sync();}):null;
-  void sync();
-  return ()=>{live=false;if(off)off();};
+  const unbind=bindSomnielAdapter(window,()=> (window as any).PluTradeSomniel,api=>{
+   if(somnielRef.current)api.mountInto(somnielRef.current);
+   const sync=async()=>{
+    const u=api.user&&api.user();
+    if(!u||!live)return;
+    try{
+     const token=await api.token();
+     if(!live)return;
+     setSession({accessToken:token,email:u.email||'Somniel account',
+      expiresAt:Date.now()+55*60*1000});
+     await refresh(token);
+    }catch{/* cloud check can be retried from the panel */}
+   };
+   const off=api.onChange?api.onChange(()=>{void sync();}):null;
+   void sync();
+   return ()=>{if(off)off();};
+  });
+  return ()=>{live=false;unbind();};
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
  const freshToken=async():Promise<string>=>{

@@ -2,6 +2,8 @@ name: Shellagram owner consent relay contract
 on:
   push:
     branches: [owner-consent-release]
+  pull_request:
+    paths: ['public/somniel-login.js', 'src/components/CloudSyncPanel.tsx', 'src/services/somnielMount.ts', 'tests/somniel-*.test.mjs', '.github/workflows/owner-consent.yml']
 permissions:
   contents: read
 jobs:
@@ -17,4 +19,5 @@ jobs:
         run: |
           mkdir -p _ownerfixtures
           for file in direct-owner-consent-client.mjs shellagram-consent-intent.mjs; do curl --fail --silent --show-error --location "https://raw.githubusercontent.com/marcusdhaynes/Somniel/5f54ccd3c66c5e3d49b36ba36257f76569d9467e/public/somniel-login/v1/$file" -o "_ownerfixtures/$file"; done
-      - run: node --experimental-vm-modules --test tests/owner-consent-behavior.test.mjs
+      - run: node --experimental-vm-modules --test tests/owner-consent-behavior.test.mjs tests/somniel-mirror-relay.test.mjs
+      - run: node --experimental-strip-types --test tests/somniel-late-adapter.test.mjs
