@@ -16,6 +16,8 @@
   var OWNER_APP = 'plutrade-live', OWNER_CALLBACK = 'https://plutrade.com/', RELAY = 'plutrade_oauth';
   var ownerAdapter = null, ownerControl = null, ownerReturn = null;
   var canonical = location.origin + location.pathname === OWNER_CALLBACK;
+  var mirror = window.top === window && location.origin + location.pathname === 'https://marcusdhaynes.github.io/PluTrade/';
+  if (mirror) RELAY = 'plutrade_pages_oauth';
 
   var panel = null, identityMod = null, accountMod = null, identity = null;
   var user = null, providers = {}, busy = false;
@@ -34,6 +36,16 @@
     var url = new URL(location.href);
     if (canonical && url.searchParams.has('shellagram_result') && url.searchParams.has('shellagram_state')) {
       ownerReturn = url.href;
+    } else if (mirror && url.searchParams.has(RELAY)) {
+      var nonce = url.searchParams.get(RELAY), code = url.searchParams.get('code');
+      var match = pending && url.searchParams.getAll(RELAY).length === 1 && /^[-A-Za-z0-9_]{32}$/.test(nonce || '') && pending.nonce === nonce && /^[-A-Za-z0-9_]{43}$/.test(pending.verifier || '') && Number.isFinite(pending.time) && Date.now() - pending.time >= 0 && Date.now() - pending.time < 600000;
+      if (match) {
+        sessionStorage.removeItem(KEY+'.pkce.v1');
+        if (url.searchParams.getAll('code').length===1 && code && code.length<=2048 && !url.searchParams.has('error')) callbackCode=code;
+        else callbackError=true;
+      } else { pending=null;callbackError=true; }
+      for (var k of [RELAY,'code','error','error_description']) url.searchParams.delete(k);
+      history.replaceState(null,'',url.pathname+url.search+url.hash);
     } else if (canonical && url.searchParams.has(RELAY)) {
       var nonce = url.searchParams.get(RELAY), relayCode = url.searchParams.get('code');
       var relayValid = pending && pending.nonce === nonce && /^[-A-Za-z0-9_]{32}$/.test(nonce || '') &&
@@ -45,11 +57,11 @@
         for (var k of [RELAY,'code','error','error_description']) url.searchParams.delete(k);
         history.replaceState(null, '', url.pathname + url.search + url.hash);
       }
-    } else if (pending && !pending.nonce && url.searchParams.has('code')) {
+    } else if (!mirror && pending && !pending.nonce && url.searchParams.has('code')) {
       callbackCode = url.searchParams.get('code');
       url.searchParams.delete('code');
       history.replaceState(null, '', url.pathname + url.search + url.hash);
-    } else if (pending && !pending.nonce && url.searchParams.has('error')) {
+    } else if (!mirror && pending && !pending.nonce && url.searchParams.has('error')) {
       callbackError = true;
       url.searchParams.delete('error');
       url.searchParams.delete('error_description');
@@ -186,12 +198,13 @@
     busy = true;
     if (panel.applyProviderAvailability) panel.applyProviderAvailability(root, providers, true);
     try {
+      if (mirror) { providers = await identity.providers(); if (providers[provider] !== true) throw Error('That sign-in option is not configured yet.'); }
       applyKeep();
       status('Opening secure sign-in…');
       var verifier = encode(crypto.getRandomValues(new Uint8Array(32)));
       var challenge = encode(new Uint8Array(
         await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
-      if(canonical){
+      if(canonical || mirror){
         var nonce=encode(crypto.getRandomValues(new Uint8Array(24)));
         var optedIn=ownerAdapter?.capture({requested,provider,challenge})===true;
         sessionStorage.setItem(KEY+'.pkce.v1',JSON.stringify({verifier,nonce,provider,time:Date.now()}));
@@ -302,7 +315,7 @@
         if (FLOATING || OPEN_SELECTORS.length) openDialog();
       } else if (callbackError) {
         ownerAdapter?.clear();
-        sessionStorage.removeItem(KEY + '.pkce.v1');
+        if (!mirror) sessionStorage.removeItem(KEY + '.pkce.v1');
         callbackError = false;
         await render();
         status('Sign-in could not be completed. Please try again.');
@@ -337,6 +350,9 @@
       return function () { listeners.delete(f); };
     }
   };
+
+  // Notify an already-open Cloud Sync panel if the deferred adapter arrived late.
+  window.dispatchEvent(new CustomEvent('plutrade-somniel-adapter-ready'));
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', buildUi);
